@@ -154,10 +154,32 @@ public partial class Machine
                 ? "No link pairs. End on one output with 5+ energy for full power next shot, or make a pair in the workshop." : next.Rule;
             Wrap(439, 726, 683, hint, 18, Amber);
         }
-        else Text(439, 739, string.Join("    /    ", game.NextSites.Select(s => s.Name)), 20, Amber, 672);
+        else
+        {
+            Text(439, next.Inspected ? 720 : 739, string.Join("    /    ", game.NextSites.Select(s => s.Name)), 20, Amber, 672);
+            if (next.Inspected) Text(439, 754, "Shot one   /   Meet the order for full credit past 50% of quota.", 17, Milk, 682);
+        }
         Button(1162, 722, 387, 60, "ROUTE GRID   [ENTER]", Cmd.Grid, "Inspect stations and choose a route. Cash carries over.", color: Orange, size: 25);
     }
 
+    // Moving the pointer redraws the panel. Reuse results while this draft is open.
+    readonly Dictionary<(Cell, bool), long> draftScores = [];
+    long Solo(Cell cell, bool add = false)
+    {
+        var key = (cell, add);
+        if (!draftScores.TryGetValue(key, out var score)) draftScores[key] = score = game.TestCell(cell, add).Score;
+        return score;
+    }
+
+    readonly Dictionary<(Cell, int?), PairTest?> pairs = [];
+    void DrawPair(int x, Cell candidate, int? replace = null)
+    {
+        var key = (candidate, replace);
+        if (!pairs.TryGetValue(key, out var best)) pairs[key] = best = game.BestLink(candidate, replace);
+        string line = best is PairTest link ?
+            $"Pair {Num(link.Score)}   /   {link.Lead.Trait} {link.Lead.Value} + {link.Partner.Trait} {link.Partner.Value}" : "No compatible pair";
+        Text(x, 666, line, 16, best == null ? Pale : Amber, 356);
+    }
     void DraftSheet()
     {
         int price = S.Stock[5]!.Price;
@@ -177,7 +199,7 @@ public partial class Machine
             Text(x + 20, 265, $"[{i + 1}]   {choice.Trait.ToString().ToUpperInvariant()}", 22, Ink, 241, mono);
             Mid(x + 264, 257, 77, choice.Value.ToString(), 32, Ink, bold);
             Wrap(x + 17, 317, 326, choice.Trait.Describe(), 17, Milk);
-            Text(x + 17, 358, Partners(Deck.Links(S.Cells, choice)), 17, Sky, 321);
+            Text(x + 17, 358, Partners(Deck.Links(S.Cells, choice)) + "   /   Solo " + Num(Solo(choice)), 17, Sky, 321);
             Text(x + 17, 382, CellFit(choice), 16, Amber, 323);
             Register(card, Cmd.Offer, i);
         }
@@ -201,21 +223,25 @@ public partial class Machine
         }
         int keep = Deck.Links(S.Cells, pick, deckIndex);
         bool losesInverse = old.Trait == Trait.Inverse && pick.Trait != Trait.Inverse && S.Cells.Count(c => c.Trait == Trait.Inverse) == 1;
-        Text(236, 630, S.Cells.Count >= Shop.MaxDeck ? "Deck full" : $"{S.Cells.Count + 1} cells    /    {S.Cells.Count + 1 - Run.HandSize} reserve", 18, Pale, 353);
-        Text(236, 655, $"{pick.Trait} {pick.Value}    /    {Partners(Deck.Links(S.Cells, pick))}", 18, Sky, 353);
-        Text(618, 630, $"{old.Trait} {old.Value}   →   {pick.Trait} {pick.Value}", 18, Milk, 350);
-        Text(618, 655, $"{Partners(keep)} after swap", 18, Sky, 350);
+        Text(236, 620, S.Cells.Count >= Shop.MaxDeck ? "Deck full" : $"{S.Cells.Count + 1} cells    /    {S.Cells.Count + 1 - Run.HandSize} reserve", 18, Pale, 353);
+        if (S.Cells.Count < Shop.MaxDeck) Text(236, 643, $"Solo {Num(Solo(pick, true))}    /    {Partners(Deck.Links(S.Cells, pick))}", 18, Sky, 353);
+        if (S.Cells.Count < Shop.MaxDeck) DrawPair(236, pick);
+        Text(618, 620, $"{old.Trait} {old.Value}   →   {pick.Trait} {pick.Value}", 18, Milk, 350);
+        DrawPair(618, pick, deckIndex);
+        Text(618, 643, $"Solo {Num(Solo(old))} → {Num(Solo(pick))}   /   {Partners(keep)}", 18, Sky, 350);
         Button(236, 691, 360, 64, $"ADD   ${price}", Cmd.Add, color: Ivory, size: 23, enabled: S.Cash >= price && S.Cells.Count < Shop.MaxDeck);
         Button(618, 691, 360, 64, $"REPLACE   ${price}", Cmd.Replace, color: Ivory, size: 23, enabled: S.Cash >= price && old != pick);
         if (splice)
         {
             bool valid = old.Trait != pick.Trait;
-            Text(1000, 630, valid ? $"{old.Trait} {old.Value}   →   {tuned.Trait} {tuned.Value}" : "Already this trait", 18, Milk, 360);
-            Text(1000, 655, valid ? $"{Partners(Deck.Links(S.Cells, tuned, deckIndex))} after splice" : "Select a different target", 18, Sky, 360);
+            if (valid) DrawPair(1000, tuned, deckIndex);
+            Text(1000, 620, valid ? $"{old.Trait} {old.Value}   →   {tuned.Trait} {tuned.Value}" : "Already this trait", 18, Milk, 360);
+            Text(1000, 643, valid ? $"Solo {Num(Solo(old))} → {Num(Solo(tuned))}   /   {Partners(Deck.Links(S.Cells, tuned, deckIndex))}" : "Select a different target", 18, Sky, 360);
             Button(1000, 691, 360, 64, "SPLICE   FREE", Cmd.Splice, valid ? "Change this cell’s trait. Its magnitude drops by two, down to one." : "Choose a cell with a different trait.", color: Lime, size: 23, enabled: valid);
         }
         else Wrap(1000, 637, 357, "Free splices after Intake, Brownout and Ratchet.", 19, Pale);
-        if (losesInverse) Text(618, 763, "Swapping traits removes your last Inverse. Mirror loses its target.", 16, Amber, 744);
+        Text(236, 763, "Fresh circuit and current cores. Best pair shown lead first. Station rules excluded.", 16, Pale, losesInverse ? 550 : 1090);
+        if (losesInverse) Text(803, 763, "Last Inverse. Mirror loses its target.", 16, Amber, 563);
     }
 
     void Summary()

@@ -167,13 +167,17 @@ public partial class Machine
                 _ => "Switch single ↔ linked, or finish on one output with 5E for full power next shot."
             } :
             held != -1 ? PartTip(Rack.At(held)!.Kind) :
-            r?.Events.Any(e => e.Kind == ActionKind.Burn) == true ? "Fuse burns for ×6. Feed it Live for ×2 and keep it." :
-            r?.Events.Any(e => e.Kind == ActionKind.Hit && e.Part == Part.Fuse) == true ? "Live discharges at Fuse for ×2. Fuse stays in the machine." :
+            r?.Events.Any(e => e.Kind == ActionKind.Burn) == true ? "Fuse burns for ×6. Live keeps it at ×2 or double Live at ×3." :
+            r?.Events.Any(e => e.Kind == ActionKind.Hit && e.Part == Part.Fuse) == true ? "Live discharges to Plain. Fuse stays in the machine." :
             r?.Events.Any(e => e.Kind == ActionKind.Merge) == true ? "Bus joins arrivals. A single output restores Focus." :
             S.Index == 0 && !Rack.Board.Any(c => c?.Kind == Part.Fork)
             ? "After Gain, try Dynamo for Focus or Fork to score on both tracks." : "Flows left to right. Empty sockets pass signals through.";
-        Text(40, 534, hint, 18, load == TestLoad.Normal ? Milk : Amber, 635);
+        if (game.Playing && !playingBack && game.Current.Inspected && S.Used == 0 && trial == null)
+            hint = r != null && game.Round.Filled(r, S.Hand[selected], partner is int k ? S.Hand[k] : null)
+                ? "First shot passes inspection. Full score for meeting the order."
+                : $"First shot inspection   /   Meet the order or earn half above {Num(game.Round.Quota / 2)}.";
         string order = S.Filled ? "ORDER FILLED   +$2" : "ORDER   +$2   /   " + game.Round.Request;
+        Text(40, 534, hint, 18, load == TestLoad.Normal && !(game.Current.Inspected && S.Used == 0) ? Milk : Amber, 635);
         Text(732, 534, order, 18, S.Filled ? Lime : Sky, 433);
         Register(new(717, 529, 447, 34), Cmd.Info, tip: "Meet this condition on any one shot, then clear this round for $2 extra. " + (S.Index switch { 0 => "44 includes Focus. Try a Plain 8 with Bias, Gain and Dynamo.", 5 => "The single pulse needs 200 before Focus or other bonuses.", 8 => "The last order is a final feat. Cash is shown in the run summary.", _ => "" }));
     }
@@ -196,6 +200,7 @@ public partial class Machine
             Part.Bias when S.Plans.Contains(Plan.Legacy) => "+" + Catalog.BiasValue(S.Plans.Count),
             Part.Dice => PartMark(chip),
             Part.Fuse when forecast?.Events.Any(e => e.Slot == s && e.Kind == ActionKind.Burn) == true => "BURN",
+            Part.Fuse when forecast?.Events.FirstOrDefault(e => e.Slot == s && e.Kind == ActionKind.Hit) is { IncomingLive: 4 } => "×3",
             Part.Fuse when forecast?.Events.Any(e => e.Slot == s && e.Kind == ActionKind.Hit) == true => "×2",
             Part.Tap when forecast?.Events.FirstOrDefault(e => e.Slot == s && e.Kind == ActionKind.Hit) is { LiveBonus: > 0 } hit => "+" + hit.LiveBonus,
             Part.Bus when forecast?.Events.Any(e => e.Slot == s && e.Kind == ActionKind.Merge) == true => "JOIN",

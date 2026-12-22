@@ -74,8 +74,8 @@ public static class Catalog
             c => new(c.V * JitterMultiplier(c.Roll))),
         [Part.Turbine] = new("Turbine", "RPM", 2, 5, "Multiply by 1 plus one per 3 energy left after payment. Max ×4.",
             c => new(c.V * (1 + Math.Min(3, c.Energy / 3)))),
-        [Part.Fuse] = new("Fuse", "×6", 0, 2, "Burn for ×6. Live instead gives ×2, turns Plain and saves the Fuse.",
-            c => c.Signal.LiveBonus > 0 ? new(c.V * 2, Convert: Trait.Plain) : new(c.V * 6, Burn: true)),
+        [Part.Fuse] = new("Fuse", "×6", 0, 2, "Burn for ×6. Discharge Live for ×2 or double Live for ×3 and keep it.",
+            c => c.Signal.LiveBonus > 0 ? new(c.V * (c.Signal.LiveBonus == 4 ? 3 : 2), Convert: Trait.Plain) : new(c.V * 6, Burn: true)),
         [Part.Relay] = new("Relay", "COPY", 1, 4, "Triple any copy. Original signals gain 2.",
             c => new(c.Signal.Generation > 0 ? c.V * 3 : c.V + 2)),
         [Part.Lens] = new("Lens", "<10", 1, 4, "Triple values from 1 to 9. Otherwise add 1.",
@@ -117,7 +117,7 @@ public static class Catalog
         Trait.Twin => "Also send a copy down the opposite track.",
         Trait.Inverse => "Starts negative. Negative outputs normally score zero.",
         Trait.Gold => "Earn $2 when fired.",
-        Trait.Live => "Add 2 per paid hit. Saves a Fuse at ×2.",
+        Trait.Live => "Add 2 per paid hit. Stack two to double it. Live saves a Fuse.",
         _ => "A standard signal."
     };
 

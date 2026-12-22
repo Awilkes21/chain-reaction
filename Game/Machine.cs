@@ -421,6 +421,8 @@ public partial class Machine : Node2D
                 if (held != -1 || dragging) { Notify("Place the part or press Esc first."); return; }
                 StartShot(); return;
             case Cmd.Draft when game.Shopping && S.Draft.Length > 0:
+                draftScores.Clear();
+                pairs.Clear();
                 sheet = Sheet.Draft;
                 draftIndex = 0;
                 if (S.SpliceReady && S.Cells[deckIndex].Trait == S.Draft[0].Trait) draftIndex = 1;

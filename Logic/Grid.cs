@@ -7,6 +7,7 @@ public enum Site { Intake, Reclaimer, Foundry, Archive, Overload, Core, Boss }
 public sealed record Station(int Index, int Lane, Site Site, Core Core = Core.None)
 {
     public int Id => Index * 3 + Lane;
+    public bool Inspected => Index is 6 or 7;
     public Round Round { get; init; } = Site == Site.Overload
         ? OverloadRound(Index, Index == 1 ? 20 : 30) : Run.Rounds[Index];
 

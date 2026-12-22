@@ -62,7 +62,9 @@ public partial class Machine
             bool focus = r.Events.Any(e => e.Kind == ActionKind.Focus);
             string breakdown = $"{Num(raw)} output" +
                 (bonus == 0 ? "" : $"  +  {Num(bonus)} " + (focus && !r.Events.Any(e => e.Kind == ActionKind.Bonus) ? "Focus" : "bonus"));
-            if (scoring) Mid(1235, 334, 317, breakdown, 17, Milk, mono);
+            var inspection = r.Events.FirstOrDefault(e => e.Kind == ActionKind.Inspection);
+            if (inspection.Points < 0) breakdown = $"{Num(inspection.Before)}  −  {Num(-inspection.Points)} inspection";
+            if (scoring) Mid(1235, 334, 317, breakdown, 17, inspection.Points < 0 ? Amber : Milk, mono);
             Register(new(1225, 203, 340, 166), peek ? Cmd.Last : Cmd.Trace,
                 tip: "One output earns 50% extra Focus, or 100% with 5+ energy left. Click for the full breakdown.");
         }

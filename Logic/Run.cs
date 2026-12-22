@@ -15,8 +15,11 @@ public sealed record Round(int Quota, Order Order, TestLoad Load = TestLoad.Norm
         Order.Exact => "Use all energy",
         Order.Dual => "4 outputs or one pulse worth 200+",
         Order.Mixed => "Link two different traits",
-        _ => "Fire an inverse cell"
+        Order.Risk => "Fire Inverse or link different traits",
+        _ => throw new ArgumentOutOfRangeException()
     };
+
+    public bool Filled(Result r, Cell cell, Cell? partner) => Filled(r, cell) || partner is Cell other && Filled(r, other);
 
     public bool Filled(Result r, Cell cell) => Order switch
     {
@@ -28,10 +31,13 @@ public sealed record Round(int Quota, Order Order, TestLoad Load = TestLoad.Norm
         Order.Big => r.Events.Any(e => e.Kind == ActionKind.Output && e.Points >= 100),
         Order.Exact => r.Energy == 0,
         Order.Dual => r.Outputs >= 4 || r.Outputs == 1 && r.Events.Any(e => e.Kind == ActionKind.Output && e.Points >= 200),
-        Order.Mixed => r.Events.Any(e => e.Kind == ActionKind.Link && e.Cell is Cell partner && partner.Trait != cell.Trait),
-        _ => cell.Trait == Trait.Inverse
+        Order.Risk when cell.Trait == Trait.Inverse => true,
+        Order.Mixed or Order.Risk => r.Events.Any(e => e.Kind == ActionKind.Link && e.Cell is Cell partner && partner.Trait != cell.Trait),
+        _ => throw new ArgumentOutOfRangeException()
     };
 }
+
+public readonly record struct PairTest(Cell Lead, Cell Partner, long Score);
 
 public sealed record Layout(Chip?[] Board, Chip?[] Bench, int Track)
 {
@@ -173,8 +179,40 @@ public sealed partial class Run
         S.Draft = Shop.Draft(Stream(4, S.Rerolls), S.Stock[5]!.Cell!.Value, S.Cells);
     }
     private bool Fail(string message) { Error = message; return false; }
-    private uint Stream(int domain, int step) =>
-        new Dice(unchecked(S.Seed + (uint)(S.Index * 65536 + domain * 4096 + step))).Next();
+    private uint Stream(int domain, int step, int next = 0) =>
+        new Dice(unchecked(S.Seed + (uint)((S.Index + next) * 65536 + domain * 4096 + step))).Next();
+
+    private static Chip? Clear(Chip? c) => c is null ? null : c with { Hits = 0, Memory = 0 };
+
+    // A common reference for comparing shop options before the next route is known.
+    public Result TestCell(Cell cell, bool add = false, Cell? partner = null)
+    {
+        if (!Shopping || !Deck.Valid(cell) || partner is Cell mate && !Deck.Valid(mate) || add && S.Cells.Count == Shop.MaxDeck)
+            throw new InvalidOperationException("No legal shop test.");
+        return Engine.Run(new(S.Rack.Board.Select(Clear).ToArray(), cell, S.Rack.Track, S.Capacity,
+            Stream(2, 0, 1), S.Plans.ToArray(), Partner: partner, Cores: Cores, DeckSize: S.Cells.Count + (add ? 1 : 0)));
+    }
+
+    // Both lead orders matter. A replacement cannot link to the card it displaced.
+    public PairTest? BestLink(Cell candidate, int? replace = null)
+    {
+        if (!Shopping || !Deck.Valid(candidate) || (replace.HasValue ?
+            (uint)replace.Value >= S.Cells.Count : S.Cells.Count >= Shop.MaxDeck))
+            throw new InvalidOperationException("No legal draft comparison.");
+        PairTest? best = null;
+        void Check(Cell a, Cell b)
+        {
+            long score = TestCell(a, replace == null, b).Score;
+            if (best == null || score > best.Value.Score) best = new(a, b, score);
+        }
+        for (int i = 0; i < S.Cells.Count; i++)
+        {
+            if (i == replace || !S.Cells[i].LinksWith(candidate)) continue;
+            Check(candidate, S.Cells[i]);
+            Check(S.Cells[i], candidate);
+        }
+        return best;
+    }
 
     private void Deal()
     {
@@ -193,7 +231,6 @@ public sealed partial class Run
         S.Primed = null;
         S.Hand = S.Pile.GetRange(0, HandSize);
         S.Pile.RemoveRange(0, HandSize);
-        static Chip? Clear(Chip? c) => c is null ? null : c with { Hits = 0, Memory = 0 };
         S.Rack = new(S.Rack.Board.Select(Clear).ToArray(), S.Rack.Bench.Select(Clear).ToArray(), S.Rack.Track);
     }
 
@@ -265,7 +302,7 @@ public sealed partial class Run
         var rack = layout ?? S.Rack;
         return new(rack.Board, S.Hand[i], rack.Track, Energy, ShotSeed,
             S.Plans.ToArray(), Round.Load, partner is int k ? S.Hand[k] : null,
-            Cores, S.Cells.Count, S.HotSlot, BypassLimiter(partner.HasValue));
+            Cores, S.Cells.Count, S.HotSlot, BypassLimiter(partner.HasValue), Current.Inspected && S.Used == 0 ? Round : null);
     }
 
     public Result Preview(int i, Layout? layout = null, int? partner = null) => Engine.Run(Prepare(i, layout, partner));

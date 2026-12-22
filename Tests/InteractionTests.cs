@@ -82,7 +82,7 @@ public class InteractionTests
         var shot = Engine.Run(new(board, new(4), Plans: [Plan.Echo, Plan.Salvage]));
         Assert.NotNull(shot.Board[2]);
         Assert.Null(shot.Board[4]);
-        Assert.Equal(96, shot.Score);
+        Assert.Equal(144, shot.Score);
         Assert.Equal(3, shot.Cash);
     }
 

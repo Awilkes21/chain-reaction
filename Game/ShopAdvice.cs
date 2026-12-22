@@ -39,7 +39,7 @@ public partial class Machine
                 Part.Dice => "The number on the part shows this shot's roll, even on the bench. Moving it keeps that roll.",
                 Part.Fork => "The straight path keeps full value. The new branch rounds half toward zero, keeping ±1 intact.",
                 Part.Dynamo => "After Gain this can restore the five energy needed for full Focus.",
-                Part.Fuse => "Live discharges to Plain for ×2 and leaves the Fuse intact. Other signals burn it for ×6. A burn triggers Salvage.",
+                Part.Fuse => "One or two Live layers discharge to Plain for ×2 or ×3. The Fuse stays intact. Other signals burn it for ×6. A burn triggers Salvage.",
                 Part.Tap => "Try a low cell or a Live signal for +4 per later paid hit. Live also protects Fuse.",
                 Part.Rectifier => $"{CoreFit(Core.Mirror)}. Lead a pair with the negative cell to keep its sign.",
                 _ => "Fit this part from the bench next round."
@@ -79,7 +79,7 @@ public partial class Machine
         return cell.Trait switch
         {
             Trait.Charged when Has(Part.Turbine) => "Turbine can use the extra 3E.",
-            Trait.Live when Has(Part.Fuse) => "Protect Fuse at ×2.",
+            Trait.Live when Has(Part.Fuse) => "Link two Live for a reusable ×3.",
             Trait.Live when Has(Part.Tap) => "Tap gives +4 per paid hit.",
             Trait.Live when Has(Part.Gain) => "Add Live hits before Gain.",
             Trait.Inverse when Has(Part.Rectifier) => "Lead negative into Rectifier.",

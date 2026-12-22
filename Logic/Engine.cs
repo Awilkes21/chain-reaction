@@ -1,14 +1,14 @@
 namespace Circuit;
 
 public enum HeldCell { None, Lead, Partner }
-public enum ActionKind { Keep, Input, Link, Travel, Hit, Merge, Bypass, Copy, Burn, Blueprint, Limit, Output, Focus, Bonus, Core, Boss }
+public enum ActionKind { Inspection, Keep, Input, Link, Travel, Hit, Merge, Bypass, Copy, Burn, Blueprint, Limit, Output, Focus, Bonus, Core, Boss }
 public readonly record struct PulseEvent(ActionKind Kind, int Slot, long Before, long After, int Energy,
     int From = -1, Part? Part = null, Plan? Plan = null, long Points = 0, int Generation = 0, Cell? Cell = null,
-    Core Module = Core.None, TestLoad Boss = TestLoad.Normal, int LiveBonus = 0);
+    Core Module = Core.None, TestLoad Boss = TestLoad.Normal, int LiveBonus = 0, int IncomingLive = 0);
 
 public sealed record Shot(Chip?[] Board, Cell Cell, int Track = 0, int Energy = 7,
     uint Seed = 0, Plan[]? Plans = null, TestLoad Load = TestLoad.Normal, Cell? Partner = null,
-    Core Cores = Core.None, int DeckSize = 10, int? HotSlot = null, bool BypassLimiter = false);
+    Core Cores = Core.None, int DeckSize = 10, int? HotSlot = null, bool BypassLimiter = false, Round? Inspection = null);
 
 public sealed record Result(Chip?[] Board, List<PulseEvent> Events, long Score, int Energy,
     int Cash, int Hits, int Outputs, int Bypasses, bool Limited, HeldCell Kept = HeldCell.None);
@@ -199,6 +199,7 @@ public static class Engine
                                 if (hits == MaxHits) { MarkLimit(slot, hits, hits); break; }
                                 if (pass == 1) Print(Plan.Echo, slot, s.Value, s.Value);
                                 long before = s.Value;
+                                int incomingLive = s.LiveBonus;
                                 int roll = chip.Kind == Part.Dice ? Catalog.JitterRoll(shot.Seed, chip.JitterId) : 0;
                                 var fx = spec.Fire(new Contact(s, chip, energy, roll));
                                 energy = Math.Min(MaxEnergy, energy + fx.Supply);
@@ -243,7 +244,7 @@ public static class Engine
                                     SecondTrait = fx.Convert == null ? s.SecondTrait : fx.Second
                                 };
                                 log.Add(new(ActionKind.Hit, slot, before, s.Value, energy,
-                                    Part: chip.Kind, Generation: s.Generation, LiveBonus: s.LiveBonus));
+                                    Part: chip.Kind, Generation: s.Generation, LiveBonus: s.LiveBonus, IncomingLive: incomingLive));
                                 if (fx.Burn)
                                 {
                                     log.Add(new(ActionKind.Burn, slot, s.Value, s.Value, energy, Part: chip.Kind));
@@ -312,6 +313,16 @@ public static class Engine
             log.Add(new(ActionKind.Keep, Slots + 2, held.Value, held.Value, energy,
                 Plan: kept == HeldCell.Lead ? Plan.Flywheel : Plan.Return, Cell: held));
         }
-        return new(rack, log, score, energy, cash, hits, outputs, bypass, limited, kept);
+        var result = new Result(rack, log, score, energy, cash, hits, outputs, bypass, limited, kept);
+        // Inspect only the opening shot. An order waives the reduction, even
+        // when the second input in a pair is the one that qualifies.
+        if (shot.Inspection is Round round && score > round.Quota / 2 && !round.Filled(result, cell, shot.Partner))
+        {
+            long threshold = round.Quota / 2;
+            long credited = threshold + (score - threshold) / 2;
+            log.Add(new(ActionKind.Inspection, Slots + 2, score, credited, energy, Points: credited - score));
+            return result with { Score = credited };
+        }
+        return result;
     }
 }

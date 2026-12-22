@@ -17,7 +17,7 @@ public sealed partial class Run
     }
 
     private bool MeetsOrder(Result shot, int lead, int? partner) =>
-        Round.Filled(shot, S.Hand[lead]) || partner is int i && Round.Filled(shot, S.Hand[i]);
+        Round.Filled(shot, S.Hand[lead], partner is int i ? S.Hand[i] : null);
     private Payout PayoutFor(int used, bool filled) =>
         new(5, Shots - used, filled ? 2 : 0, Current.Site == Site.Overload ? PowerGrid.ContractBonus : 0);
     public Payout Reward => PayoutFor(S.Used, S.Filled);

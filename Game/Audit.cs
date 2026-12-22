@@ -175,6 +175,7 @@ public partial class Machine
                         await Snap("complex");
                         await Inspect(1435, 394, "dry");
                     }
+                    if (S.Index is 6 or 7 && S.Used == 0) await Snap("inspection" + S.Index);
                     if (S.Index == 5 && S.Used == 1) await Snap("ratchet");
                     if (round == 1 && S.Used == 1) { await Snap("speed"); await Inspect(1444, 174, "payout"); }
                     if (round == 8 && S.Used > 0 && game.BypassLimiter(mate.HasValue)) await Snap("bypass");
@@ -245,6 +246,7 @@ public partial class Machine
             Tap(1035, 505); // Plain 9
             await Frame();
             Tap(368, 288);
+            await Snap("draftCompare");
             await Inspect(1178, 717, "splice");
             var spliced = Deck.Splice(S.Cells[8], S.Draft[0].Trait);
             balance = S.Cash;
@@ -279,6 +281,8 @@ public partial class Machine
             // Isolated layout fixture for the new faces and retained-cell preview.
             game = new Run(9);
             last = null;
+            S.Path.Add(game.NextSites.First().Lane);
+            S.Index = 1;
             S.Hand[0] = new(4, Trait.Twin);
             S.Hand[1] = new(4, Trait.Charged);
             S.Plans.Add(Plan.Return);

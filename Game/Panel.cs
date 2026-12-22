@@ -250,8 +250,9 @@ public partial class Machine
                 var check = game.Preview(i);
                 tip += $" Forecast +{Num(check.Score)} with {check.Energy} energy left.";
             }
+
             if (link == "KEEP") tip += " This input stays in hand for the next shot.";
-            if (matches && Over(shell.Grow(6)))
+            else if (matches && Over(shell.Grow(6)))
                 tip += $" Link with #{lead + 1} for +{Num(game.Preview(lead, partner: i).Score)}. " +
                     (coupled ? "Coupler links for free and refills both if able." : $"Link costs {new Feed(cards[lead], cell).LinkCost}E. Spend both, draw one.");
             else if (link.StartsWith("↔")) tip += " The numbers beside the arrows show matching hand slots.";

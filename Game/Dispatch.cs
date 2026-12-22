@@ -121,9 +121,10 @@ public partial class Machine
             _ => "ON CLEAR"
         };
         Text(67, 729, effect, 18, tint, 297, mono);
-        Wrap(374, 631, 735, focus.Rule, 22, Milk);
+        Wrap(374, 631, 735, focus.Rule, focus.Inspected ? 17 : 22, Milk);
         var exits = game.Grid.Exits(focus).Select(s => s.Name);
         if (focus.Site == Site.Core) Text(374, 701, CoreFit(focus.Core), 18, Violet, 726);
+        if (focus.Inspected) Text(374, 680, $"Shot one   /   Meet the order or earn half above {Num(focus.Round.Quota / 2)}.", 17, Amber, 732);
         string routeInfo = focus.Index == 8 ? "Final station" : "Feeds   /   " + string.Join("   •   ", exits);
         Text(374, 731, routeInfo + "     /     Order   " + game.RoundAt(focus).Request, 18, Sky, 726);
         if (game.Shopping)

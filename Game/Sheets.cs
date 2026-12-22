@@ -50,7 +50,7 @@ public partial class Machine
             "04    PATCH BOTH TRACKS","05    WATCH ENERGY","06    ROUTE THE GRID"];
         string[] notes =
         [
-            "Reach the displayed output in up to three shots. Clear nine rounds to win. Each unused shot pays $1 extra. The blue order pays $2 if you meet it on any one shot and clear.",
+            "Reach the displayed output in up to three shots. Clear nine rounds to win. Each unused shot pays $1 extra. Orders pay $2 on clear. In rounds 7–8, meet the order on shot one to avoid half credit above half the quota.",
             "Right-click to link equal numbers (±) or the same special trait. Add magnitudes, keep the first sign and both effects. Mixed traits cost 3E. Space fires. Next shows the draw. R redraws once per round.",
             "Drag or click a part, then hover to preview. With Plain 8, put Dynamo after Gain for 44 with Focus or Fork for 24 + 12. Both earn the order. Right-click to bench. Esc cancels. Z undoes edits.",
             "Signals move right through gaps. Click A or B to choose the input. Click a part’s OUT jack to cross tracks. Fork keeps the original and sends half across. Try Relay on that branch. Leave the socket opposite Bus empty to merge both tracks.",
@@ -112,7 +112,7 @@ public partial class Machine
             {
                 ActionKind.Travel => Pale,
                 ActionKind.Core => Violet,
-                ActionKind.Boss => Amber,
+                ActionKind.Boss or ActionKind.Inspection => Amber,
                 ActionKind.Copy or ActionKind.Blueprint or ActionKind.Keep => Sky,
                 ActionKind.Output or ActionKind.Focus or ActionKind.Bonus => Lime,
                 ActionKind.Bypass or ActionKind.Limit or ActionKind.Burn => Red,

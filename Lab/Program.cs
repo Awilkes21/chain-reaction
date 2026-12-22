@@ -25,6 +25,12 @@ if (args[0] == "study")
     string[] policies = args.Length > 3 ? args[3..] : Study.Policies;
     foreach (string policy in policies)
     {
+        if (!Study.Valid(policy))
+        {
+            Console.Error.WriteLine("Study policies include " + string.Join(", ", Study.Policies) + ", take0..4 or pass0..4.");
+            Environment.ExitCode = 2;
+            return;
+        }
         var study = new Study(policy);
         for (uint i = 0; i < n; i++)
         {
@@ -369,7 +375,7 @@ static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure 
                         if (trace) Console.WriteLine($"Buy {id}");
                         continue;
                     }
-                    if (s.Capacity < 10 && g.ServiceCell(Service.Expand, 0)) continue;
+                    if (s.Capacity < 10 && g.ServiceCell(Service.Expand, 0)) { study?.Service(Service.Expand); continue; }
                     if (s.Cash < 5 || !g.Reroll()) break;
                     study?.Stock(g);
                 }
