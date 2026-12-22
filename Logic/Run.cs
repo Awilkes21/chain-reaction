@@ -7,18 +7,25 @@ public sealed record Round(int Quota, Order Order, TestLoad Load = TestLoad.Norm
 {
     public string Request => Order switch
     {
-        Order.Spare => "Keep 3+ energy", Order.Parallel => "Score on both tracks",
-        Order.Busy => "Make 6+ hits", Order.Big => "Score 100+ on one pulse",
-        Order.Exact => "Use all energy", Order.Dual => "Send 4+ pulses out",
+        Order.Spare => "Keep 3+ energy",
+        Order.Parallel => "Score on both tracks",
+        Order.Busy => "Make 6+ hits",
+        Order.Big => "Score 100+ on one pulse",
+        Order.Exact => "Use all energy",
+        Order.Dual => "Send 4+ pulses out",
         _ => "Fire an inverse cell"
     };
 
     public bool Filled(Result r, Cell cell) => Order switch
     {
-        Order.Spare => r.Energy >= 3, Order.Parallel => r.Events.Where(e => e.Kind == ActionKind.Output && e.Points > 0)
+        Order.Spare => r.Energy >= 3,
+        Order.Parallel => r.Events.Where(e => e.Kind == ActionKind.Output && e.Points > 0)
             .Select(e => e.Slot).Distinct().Count() == 2,
-        Order.Busy => r.Hits >= 6, Order.Big => r.Events.Any(e => e.Kind == ActionKind.Output && e.Points >= 100),
-        Order.Exact => r.Energy == 0, Order.Dual => r.Outputs >= 4, _ => cell.Trait == Trait.Inverse
+        Order.Busy => r.Hits >= 6,
+        Order.Big => r.Events.Any(e => e.Kind == ActionKind.Output && e.Points >= 100),
+        Order.Exact => r.Energy == 0,
+        Order.Dual => r.Outputs >= 4,
+        _ => cell.Trait == Trait.Inverse
     };
 }
 

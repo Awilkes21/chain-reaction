@@ -12,23 +12,29 @@ public partial class Machine
     void SheetView()
     {
         targets.Clear();
-        Box(0,0,1600,900,Alpha(Black,.8f));
-        Bevel(new(171,77,1258,746),Case);
-        Bevel(new(198,166,1204,628),Ink,true);
+        Box(0, 0, 1600, 900, Alpha(Black, .8f));
+        Bevel(new(171, 77, 1258, 746), Case);
+        Bevel(new(198, 166, 1204, 628), Ink, true);
         string title = sheet switch
         {
-            Sheet.Guide => "OPERATOR GUIDE", Sheet.Book => "BLUEPRINTS  /  DECK",
-            Sheet.Trace => trace == last ? "LAST SHOT" : "SHOT PREVIEW", _ => "END THIS RUN?"
+            Sheet.Guide => "OPERATOR GUIDE",
+            Sheet.Book => "BLUEPRINTS  /  DECK",
+            Sheet.Trace => trace == last ? "LAST SHOT" : "SHOT PREVIEW",
+            _ => "END THIS RUN?"
         };
-        Text(206,101,title,36,Milk,550,bold);
-        Button(1216,99,178,46,"CLOSE   [ESC]",Cmd.Close);
+        Text(206, 101, title, 36, Milk, 550, bold);
+        Button(1216, 99, 178, 46, "CLOSE   [ESC]", Cmd.Close);
         switch (sheet)
         {
             case Sheet.Restart:
-                Mid(240,325,1120,"Starting over replaces the saved shift.",34,Milk);
-                Mid(240,399,1120,"Retry for the same deals and rolls, or shuffle a new seed.",22,Pale);
-                Button(461,500,302,68,"RETRY SEED",Cmd.Retry);
-                Button(813,500,302,68,"NEW RUN",Cmd.New,color:Orange,size:31);
+                Mid(240, 261, 1120, "Starting over replaces the saved shift.", 34, Milk);
+                Mid(240, 334, 1120, "Retry for the same deals and rolls, or shuffle a new seed.", 22, Pale);
+                Button(461, 411, 302, 68, "RETRY SEED", Cmd.Retry);
+                Button(813, 411, 302, 68, "NEW RUN", Cmd.New, color: Orange, size: 31);
+                Mid(258, 548, 1084, "To play a specific seed, type up to eight digits.", 21, Pale);
+                Bevel(new(461, 608, 302, 64), Black, true);
+                Mid(472, 620, 280, seedEntry.PadRight(8, '_'), 30, Amber, mono);
+                Button(813, 608, 302, 64, "PLAY SEED", Cmd.Seeded, enabled: seedEntry.Length > 0);
                 break;
             case Sheet.Guide: Guide(); break;
             case Sheet.Book: Book(); break;
@@ -44,67 +50,70 @@ public partial class Machine
         [
             "Reach the displayed output in up to three shots. Clear nine rounds to win. Each unused shot pays $1 extra. The blue bonus pays $2 if you meet it on any one shot and clear.",
             "Select a cell, check the exact preview, then press FIRE or Space. Cells refill from the draw pile. Redraw one cell per round with R. Hover over a cell or part to learn its effect.",
-            "Drag parts or click a part and a socket to swap them. Try placing Fork after Gain. Right-click returns a part to the bench. Z undoes edits since the last shot.",
+            "Drag or click a part, then hover over a socket to preview the swap. Try Fork after Gain. Right-click returns a part to the bench. Esc cancels. Z undoes edits since the last shot.",
             "Signals move right through gaps. Click A or B to choose the input. Click a part’s OUT jack to cross tracks. Fork sends to both. A Bus combines arrivals. Other parts fire once per arrival.",
             "Energy refills each shot. Each column runs A before B. A dry part passes through unchanged. Memories last one round. Fuses burn permanently. P previews every step. L reviews the last shot.",
             "Both tracks score. A lone output gets +50% Focus, or +100% with 5 energy left. Negatives usually score zero. Shops sell parts, passive blueprints and deck changes. Tab shows your collection."
         ];
-        for(int i=0;i<6;i++)
+        for (int i = 0; i < 6; i++)
         {
-            float x = 232 + (i%2)*582, y = 202+(i/2)*194;
-            Text(x,y,titles[i],22,Amber,523,mono);
-            Wrap(x,y+41,528,notes[i],20,Milk);
+            float x = 232 + (i % 2) * 582, y = 202 + (i / 2) * 194;
+            Text(x, y, titles[i], 22, Amber, 523, mono);
+            Wrap(x, y + 41, 528, notes[i], 20, Milk);
         }
     }
 
     void Book()
     {
-        if (S.Plans.Count==0) Text(236,213,"No blueprints yet. Buy one after clearing a round.",22,Pale);
-        for(int i=0;i<S.Plans.Count;i++)
+        if (S.Plans.Count == 0) Text(236, 213, "No blueprints yet. Buy one after clearing a round.", 22, Pale);
+        for (int i = 0; i < S.Plans.Count; i++)
         {
-            var p=Catalog.Prints[S.Plans[i]];
-            float x=230+i%2*581, y=192+i/2*71;
-            Text(x,y,p.Name.ToUpperInvariant(),18,Sky,511,mono);
-            Wrap(x,y+22,531,p.Detail,16,Milk);
+            var p = Catalog.Prints[S.Plans[i]];
+            float x = 230 + i % 2 * 581, y = 192 + i / 2 * 71;
+            Text(x, y, p.Name.ToUpperInvariant(), 18, Sky, 511, mono);
+            Wrap(x, y + 22, 531, p.Detail, 16, Milk);
         }
-        Text(232,624,$"FULL DECK   /   {S.Cells.Count} CELLS",18,Amber,380,mono);
-        for (int i=0;i<S.Cells.Count;i++)
+        Text(232, 624, $"FULL DECK   /   {S.Cells.Count} CELLS", 18, Amber, 380, mono);
+        for (int i = 0; i < S.Cells.Count; i++)
         {
-            var cell=S.Cells[i];
-            float x=232+i%12*95, y=661+i/12*56;
-            Bevel(new(x,y,84,47),Tint(cell.Trait));
-            Mid(x,y+2,84,cell.Value.ToString(),20,Ink,mono);
-            Mid(x,y+23,84,cell.Trait.ToString(),15,Ink);
-            Register(new(x,y,84,47),Cmd.Info,tip:cell.Trait.Describe());
+            var cell = S.Cells[i];
+            float x = 232 + i % 12 * 95, y = 661 + i / 12 * 56;
+            Bevel(new(x, y, 84, 47), Tint(cell.Trait));
+            Mid(x, y + 2, 84, cell.Value.ToString(), 20, Ink, mono);
+            Mid(x, y + 23, 84, cell.Trait.ToString(), 15, Ink);
+            Register(new(x, y, 84, 47), Cmd.Info, tip: cell.Trait.Describe());
         }
     }
 
     void ShowTrace()
     {
-        var r=trace!;
-        Text(642,107,$"+{Num(r.Score)}   /   {r.Hits} HITS   /   ${r.Cash} EARNED",22,Lime,540,mono);
-        string[] headers = ["STEP","PORT","EVENT","SOURCE","BEFORE","AFTER","ENERGY","POINTS"];
-        int[] pos = [230,317,416,588,842,978,1116,1240,1383];
-        for(int j=0;j<headers.Length;j++) Text(pos[j],193,headers[j],17,Pale,100,mono);
+        var r = trace!;
+        Text(642, 107, $"+{Num(r.Score)}   /   {r.Hits} HITS   /   ${r.Cash} EARNED", 22, Lime, 540, mono);
+        string[] headers = ["STEP", "PORT", "EVENT", "SOURCE", "BEFORE", "AFTER", "ENERGY", "POINTS"];
+        int[] pos = [230, 317, 416, 588, 842, 978, 1116, 1240, 1383];
+        for (int j = 0; j < headers.Length; j++) Text(pos[j], 193, headers[j], 17, Pale, 100, mono);
         int i = 0;
-        foreach (var e in r.Events.Skip(page*Rows).Take(Rows))
+        foreach (var e in r.Events.Skip(page * Rows).Take(Rows))
         {
-            float y=231+i*39;
-            if (i%2==0) Box(219,y-6,1160,36,Case.Darkened(.38f));
+            float y = 231 + i * 39;
+            if (i % 2 == 0) Box(219, y - 6, 1160, 36, Case.Darkened(.38f));
             string source = e.Plan is Plan plan ? Catalog.Prints[plan].Name :
                 e.Part is Part p ? Catalog.Parts[p].Name : e.Kind == ActionKind.Travel ? SlotName(e.From) : "";
             string[] cells = [(1+page*Rows+i).ToString("00"),SlotName(e.Slot),e.Kind.ToString().ToUpperInvariant(),
                 source,e.Before.ToString(),e.After.ToString(),e.Energy.ToString(),e.Points.ToString()];
             var color = e.Kind switch
             {
-                ActionKind.Travel => Pale, ActionKind.Copy or ActionKind.Blueprint => Sky, ActionKind.Output or ActionKind.Focus or ActionKind.Bonus => Lime,
-                ActionKind.Bypass or ActionKind.Limit or ActionKind.Burn => Red, _ => Milk
+                ActionKind.Travel => Pale,
+                ActionKind.Copy or ActionKind.Blueprint => Sky,
+                ActionKind.Output or ActionKind.Focus or ActionKind.Bonus => Lime,
+                ActionKind.Bypass or ActionKind.Limit or ActionKind.Burn => Red,
+                _ => Milk
             };
-            for(int j=0;j<cells.Length;j++) Text(pos[j],y,cells[j],18,color,pos[j+1]-pos[j]-11,mono);
+            for (int j = 0; j < cells.Length; j++) Text(pos[j], y, cells[j], 18, color, pos[j + 1] - pos[j] - 11, mono);
             i++;
         }
-        Text(233,730,$"PAGE  {page+1} / {TracePages}    •    Scroll or use arrow keys",19,Pale,600,mono);
-        Button(1014,715,161,52,"PREVIOUS",Cmd.Page,id:-1,enabled:page>0);
-        Button(1190,715,166,52,"NEXT",Cmd.Page,id:1,enabled:page+1<TracePages);
+        Text(233, 730, $"PAGE  {page + 1} / {TracePages}    •    Scroll or use arrow keys", 19, Pale, 600, mono);
+        Button(1014, 715, 161, 52, "PREVIOUS", Cmd.Page, id: -1, enabled: page > 0);
+        Button(1190, 715, 166, 52, "NEXT", Cmd.Page, id: 1, enabled: page + 1 < TracePages);
     }
 }

@@ -7,11 +7,21 @@ if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep"))
     Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open]  |  runs [count] [seed]  |  sweep [count] [seed]");
     return;
 }
-int n = args.Length >= 2 ? int.Parse(args[1]) : 100;
-uint start = args.Length >= 3 && args[0] != "trace" ? uint.Parse(args[2]) : 1;
+bool traceMode = args[0] == "trace";
+uint start = 1;
+int n = 100;
+if (args.Length > 1 && (traceMode ? !uint.TryParse(args[1], out start) :
+    !int.TryParse(args[1], out n) || n is < 1 or > 10_000_000) ||
+    args.Length > 2 && (traceMode ? args[2] is not ("pulse" or "swarm" or "power" or "general" or "fixed" or "solo" or "open") :
+    !uint.TryParse(args[2], out start)))
+{
+    Console.Error.WriteLine("Use a count of 1 to 10000000, a uint seed and a listed bot.");
+    Environment.ExitCode = 2;
+    return;
+}
 var clock = Stopwatch.StartNew();
 if (args[0] == "sweep") Sweep(n, start);
-else if (args[0] == "trace") Play((uint)n, args.ElementAtOrDefault(2) ?? "general", true);
+else if (args[0] == "trace") Play(start, args.ElementAtOrDefault(2) ?? "general", true);
 else
 {
     foreach (string bot in new[] { "fixed", "general", "pulse", "swarm", "power", "solo", "open" })
@@ -34,7 +44,7 @@ else
             for (int j = 0; j < (g.S.Phase == Phase.Won ? clears.Length : g.S.Index); j++) clears[j]++;
         }
         scores.Sort();
-        Console.WriteLine($"{bot,-8} cumulative clears [{string.Join(", ", clears)}] of {n}. Peak shot p10/50/90 {scores[n/10]}/{scores[n/2]}/{scores[n*9/10]}. Dry {bypasses}/{hits+bypasses}. Caps {caps}");
+        Console.WriteLine($"{bot,-8} cumulative clears [{string.Join(", ", clears)}] of {n}. Peak shot p10/50/90 {scores[n / 10]}/{scores[n / 2]}/{scores[n * 9 / 10]}. Dry {bypasses}/{hits + bypasses}. Caps {caps}");
         Console.WriteLine("  Paid/free hits  " + string.Join(" ", parts.OrderByDescending(kv => kv.Value).Select(k => $"{k.Key}={k.Value}")));
     }
 }
@@ -58,7 +68,7 @@ static void Sweep(int n, uint seed)
         var plans = Catalog.Prints.Keys.ToArray();
         d.Shuffle(plans);
         var trait = (Trait)d.Pick(6);
-        int value = (1+d.Pick(15)) * (trait == Trait.Inverse ? -1 : 1);
+        int value = (1 + d.Pick(15)) * (trait == Trait.Inverse ? -1 : 1);
         var s = new Shot(board, new(value, trait), d.Pick(2), 5 + d.Pick(11),
             d.Next(), plans[..d.Pick(8)], (TestLoad)d.Pick(4));
         var r = Engine.Run(s);
@@ -75,7 +85,7 @@ static void Sweep(int n, uint seed)
         }
     }
     Array.Sort(scores);
-    Console.WriteLine($"{n} boards. Limits {limits}, dry {dry}, longest trace {longest}. Median {scores[n/2]}, p99 {scores[n*99/100]}, max {max}\n{example}");
+    Console.WriteLine($"{n} boards. Limits {limits}, dry {dry}, longest trace {longest}. Median {scores[n / 2]}, p99 {scores[n * 99 / 100]}, max {max}\n{example}");
 }
 
 static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = null)
@@ -114,7 +124,7 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
             if (!g.Edit(best)) throw new Exception(g.Error);
         }
         int index = Enumerable.Range(0, s.Hand.Count).MaxBy(i => g.Preview(i).Score);
-        if (trace) Console.WriteLine($"\nRound {s.Index+1} / shot {s.Used+1}  {s.Hand[index]}   {string.Join(" ", s.Rack.Board.Select(c => c == null ? "." : c.Kind + (c.Cross ? "/" : "")))}");
+        if (trace) Console.WriteLine($"\nRound {s.Index + 1} / shot {s.Used + 1}  {s.Hand[index]}   {string.Join(" ", s.Rack.Board.Select(c => c == null ? "." : c.Kind + (c.Cross ? "/" : "")))}");
         var result = g.Fire(index);
         measure?.Invoke(result);
         if (trace)

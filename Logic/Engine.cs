@@ -106,8 +106,7 @@ public static class Engine
                     {
                         var spec = Catalog.Parts[chip.Kind];
                         bool retrofit = Has(Plan.Legacy);
-                        int price = spec.Cost + (local > 0 && shot.Load == TestLoad.Friction ? 1 : 0)
-                            - (retrofit && chip.Kind == Part.Gain ? 1 : 0);
+                        int price = Catalog.Cost(chip.Kind, retrofit) + (local > 0 && shot.Load == TestLoad.Friction ? 1 : 0);
                         if (energy < price || hits >= MaxHits)
                         {
                             if (hits >= MaxHits && !limited) MarkLimit(slot, hits, hits);
@@ -138,8 +137,9 @@ public static class Engine
                                 if (s.Trait == Trait.Live && price > 0 && pass == 0) v += 2;
                                 if (retrofit && chip.Kind == Part.Bias)
                                 {
-                                    Print(Plan.Legacy, slot, v, v + plans.Length * 2);
-                                    v += plans.Length * 2;
+                                    int extra = Catalog.BiasValue(plans.Length) - Catalog.BiasValue(0);
+                                    Print(Plan.Legacy, slot, v, v + extra);
+                                    v += extra;
                                 }
                                 if (Has(Plan.Ramp) && hits > 0)
                                 {

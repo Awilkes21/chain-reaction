@@ -18,8 +18,12 @@ public partial class Machine
     static Color TrackColor(int lane) => lane == 0 ? Amber : Sky;
     static Color Tint(Trait kind) => kind switch
     {
-        Trait.Charged => Lime, Trait.Gold => Amber, Trait.Inverse => Violet, Trait.Live => Orange,
-        Trait.Twin => Sky, _ => Ivory
+        Trait.Charged => Lime,
+        Trait.Gold => Amber,
+        Trait.Inverse => Violet,
+        Trait.Live => Orange,
+        Trait.Twin => Sky,
+        _ => Ivory
     };
     static Color Face(Part part) => part switch
     {
@@ -144,13 +148,13 @@ public partial class Machine
             float x = left + dx * i, y = top + (52 - h) / 2;
             void Segment(int k, float a, float b, float c, float d)
             {
-                var u = new Vector2(x + a*h, y + b*h);
-                var v = new Vector2(x + c*h, y + d*h);
+                var u = new Vector2(x + a * h, y + b * h);
+                var v = new Vector2(x + c * h, y + d * h);
                 var t = (v - u).Normalized() * h * .055f;
                 var p = t.Orthogonal();
                 bool lit = (mask & (1 << k)) > 0;
                 if (lit) DrawLine(u, v, Alpha(color, .09f), .21f * h, true);
-                DrawColoredPolygon([u, u+t+p, v-t+p, v, v-t-p, u+t-p], lit ? color : Alpha(color, .09f));
+                DrawColoredPolygon([u, u + t + p, v - t + p, v, v - t - p, u + t - p], lit ? color : Alpha(color, .09f));
             }
             Segment(0, .035f, 0, .515f, 0);
             Segment(1, .55f, .035f, .55f, .465f);

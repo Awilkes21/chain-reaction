@@ -8,8 +8,12 @@ public static class Shop
     public const int MaxDeck = 24, MaxCapacity = 11;
     public static int Cost(Service service, int capacity) => service switch
     {
-        Service.Boost => 3, Service.Clone => 3, Service.Trim => 2, Service.Charge => 4,
-        Service.Expand => 6 + 2 * (capacity - 7), _ => throw new ArgumentOutOfRangeException()
+        Service.Boost => 3,
+        Service.Clone => 3,
+        Service.Trim => 2,
+        Service.Charge => 4,
+        Service.Expand => 6 + 2 * (capacity - 7),
+        _ => throw new ArgumentOutOfRangeException()
     };
 
     public static Offer?[] Draw(uint seed, IReadOnlyList<Plan> owned)

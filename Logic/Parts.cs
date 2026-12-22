@@ -39,7 +39,7 @@ public static class Catalog
 {
     public static readonly IReadOnlyDictionary<Part, Spec> Parts = new Dictionary<Part, Spec>
     {
-        [Part.Bias] = new("Bias", "+4", 1, 3, "Add 4 to each arrival.", c => new(c.V + 4)),
+        [Part.Bias] = new("Bias", "+4", 1, 3, "Add 4 to each arrival.", c => new(c.V + BiasValue(0))),
         [Part.Gain] = new("Gain", "×2", 2, 5, "Double the signal.", c => new(c.V * 2)),
         [Part.Fork] = new("Fork", "1:2", 2, 5, "Send a full copy to the other track. Both continue.",
             c => new(c.V, Split: true)),
@@ -87,6 +87,11 @@ public static class Catalog
         [Plan.Dividend] = new("Dividend", "Earn $2 after a shot with 3 or more energy left.")
     };
 
+    public static int Cost(Part part, bool retrofit) =>
+        Parts[part].Cost - (retrofit && part == Part.Gain ? 1 : 0);
+
+    public static int BiasValue(int plans) => 4 + 2 * plans;
+
     public static string Describe(this Trait t) => t switch
     {
         Trait.Charged => "Start with 3 extra energy.",
@@ -101,7 +106,7 @@ public static class Catalog
     {
         TestLoad.Sag => "Two less energy per shot.",
         TestLoad.Friction => "Repeat hits on the same part this shot cost 1 extra.",
-        TestLoad.Limiter => "Each output scores half its excess above 70.",
+        TestLoad.Limiter => "Only half the value above 70 scores on each pulse.",
         _ => "Standard load."
     };
 }

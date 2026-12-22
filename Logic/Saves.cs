@@ -7,7 +7,8 @@ public static class Saves
 {
     private static readonly JsonSerializerOptions Options = new()
     {
-        Converters = { new JsonStringEnumConverter() }, RespectNullableAnnotations = true,
+        Converters = { new JsonStringEnumConverter() },
+        RespectNullableAnnotations = true,
         RespectRequiredConstructorParameters = true
     };
 
