@@ -1,0 +1,120 @@
+namespace Circuit;
+
+[Flags]
+public enum Core { None = 0, ThinFilm = 1, Coupler = 2, Mirror = 4, Crossover = 8, Flyback = 16, WarmStart = 32 }
+public enum Site { Intake, Reclaimer, Foundry, Archive, Overload, Core, Boss }
+
+public sealed record Station(int Index, int Lane, Site Site, Core Core = Core.None)
+{
+    public int Id => Index * 3 + Lane;
+    public Round Round { get; init; } = Site == Site.Overload
+        ? Run.Rounds[Index] with { Quota = (Run.Rounds[Index].Quota * 13 + 9) / 10 }
+        : Run.Rounds[Index];
+    public string Name => Site switch
+    {
+        Site.Core => Core.Title(),
+        Site.Boss => Round.Load.Title(),
+        _ => Site.ToString()
+    };
+    public string Rule => Site switch
+    {
+        Site.Intake => "Commission your machine and clear the first quota to open the supply counter.",
+        Site.Reclaimer => "Clear to get two free workshop actions. Remove cells or boost their value. Keep at least five.",
+        Site.Foundry => "Clear to take your first machine part free in the next shop.",
+        Site.Archive => "Clear to take a free blueprint in the next shop. If you own them all, take a free part.",
+        Site.Overload => $"Quota rises 30%. Clear for an extra ${PowerGrid.ContractBonus} on top of your normal payout.",
+        Site.Core => Core.Description(),
+        Site.Boss => Round.Load.Describe(),
+        _ => throw new ArgumentOutOfRangeException()
+    };
+}
+
+public static class CoreInfo
+{
+    public static string Title(this Core c) => c switch
+    {
+        Core.ThinFilm => "Thin film",
+        Core.WarmStart => "Warm start",
+        _ => c.ToString()
+    };
+    public static string Description(this Core c) => c switch
+    {
+        Core.ThinFilm => "Single-cell shots gain 1 energy per cell below 10 in your deck, up to 4. Trim for a lean, high-power line.",
+        Core.Coupler => "All links are free. Refill both spent cells if your draw pile has enough cells.",
+        Core.Mirror => "Using an Inverse cell also sends a positive copy at twice the input magnitude down the other track.",
+        Core.Crossover => "The first working cross-wired part adds 5 and turns the original signal into a copy. Try Relay or Return Path.",
+        Core.Flyback => "Once per shot, supply the exact energy a part needs when it would otherwise run dry.",
+        Core.WarmStart => "Each hit adds 3 more if the part worked on a previous shot this round. Memory follows the part when you move it.",
+        _ => throw new ArgumentOutOfRangeException(nameof(c))
+    };
+}
+
+// Columns follow production rounds. Only adjacent traces conduct. A split before a
+// service column commits the player to two of three destinations until the boss.
+public sealed class PowerGrid
+{
+    private readonly Station?[] sites = new Station?[Run.Rounds.Length * 3];
+    public IEnumerable<Station> Stations => sites.OfType<Station>();
+    public Station? Find(int id) => (uint)id < sites.Length ? sites[id] : null;
+    public Station? At(int index, int lane) => lane is >= 0 and < 3 ? Find(index * 3 + lane) : null;
+
+    public const int ContractBonus = 8;
+    private static readonly int[] OldQuotas = [65, 120, 150, 235, 340, 470, 660, 900, 1150];
+
+    public PowerGrid(uint seed, int legacyCount = 0)
+    {
+        var dice = new Dice(seed ^ 0xe1ec7a13u);
+        void Place(Station node)
+        {
+            if (node.Index < legacyCount && node.Site != Site.Overload)
+                node = node with { Round = node.Round with { Quota = OldQuotas[node.Index] } };
+            sites[node.Id] = node;
+        }
+        Place(new(0, 1, Site.Intake));
+        var deck = new[] { Core.ThinFilm, Core.Coupler, Core.Mirror };
+        var machine = new[] { Core.Crossover, Core.Flyback, Core.WarmStart };
+        dice.Shuffle(deck);
+        dice.Shuffle(machine);
+        for (int stage = 0; stage < 3; stage++)
+        {
+            int column = stage * 3;
+            if (stage != 0)
+            {
+                Core[] choices = stage == 1 ? [deck[0], deck[1], machine[0]] : [deck[2], machine[1], machine[2]];
+                dice.Shuffle(choices);
+                for (int lane = 0; lane < 3; lane++) Place(new(column, lane, Site.Core, choices[lane]));
+            }
+            Site[] jobs = [Site.Reclaimer, stage == 0 ? Site.Foundry : Site.Archive, Site.Overload];
+            dice.Shuffle(jobs);
+            for (int lane = 0; lane < 3; lane++) Place(new(column + 1, lane, jobs[lane]));
+            Place(new(column + 2, 1, Site.Boss));
+        }
+    }
+
+    public static bool Connects(Station from, Station to) =>
+        to.Index == from.Index + 1 && (from.Site != Site.Core ||
+            (from.Lane == 1 ? to.Lane != 1 : Math.Abs(to.Lane - from.Lane) <= 1));
+
+    public IEnumerable<Station> Exits(Station from) => Stations.Where(to => Connects(from, to));
+
+    public Station DefaultExit(Station from) => Exits(from)
+        .OrderBy(s => s.Site == Site.Overload).ThenBy(s => s.Lane != 1).First();
+
+    public bool Valid(IReadOnlyList<int> path)
+    {
+        if (path.Count is < 1 || path.Count > Run.Rounds.Length) return false;
+        Station? previous = null;
+        for (int i = 0; i < path.Count; i++)
+        {
+            var s = At(i, path[i]);
+            if (s == null || (previous != null && !Connects(previous, s))) return false;
+            previous = s;
+        }
+        return true;
+    }
+}
+
+public readonly record struct Payout(int Base, int Speed, int Order, int Contract)
+{
+    public int Total => Base + Speed + Order + Contract;
+}

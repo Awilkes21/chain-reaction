@@ -49,7 +49,8 @@ public partial class Machine
         Bevel(new(14, 12, 1572, 122), Case);
         Header();
         TryPlacement();
-        if (Workbench)
+        if (sheet == Sheet.Grid) Dispatch();
+        else if (Workbench)
         {
             Bay();
             Instrument();
@@ -63,7 +64,7 @@ public partial class Machine
             targets.Clear();
             Register(new(1220, 473, 340, 91), Cmd.Skip);
         }
-        if (sheet != Sheet.None) SheetView();
+        if (sheet is not (Sheet.None or Sheet.Grid)) SheetView();
         if (dragging && proposed == null && pressed.Action == Cmd.Slot && Rack.At(pressed.Id) is Chip chip)
         {
             DrawRect(new(mouse.X - 62, mouse.Y - 25, 136, 70), Alpha(Black, .65f));
@@ -109,7 +110,8 @@ public partial class Machine
         Text(130, 26, "CHAIN", 38, Milk, 172, bold);
         Text(130, 65, "REACTION", 42, Milk, 180, bold);
         Box(326, 29, 2, 87, Ink);
-        Text(351, 30, "ROUND", 17, Pale);
+        bool boss = game.Current.Site == Site.Boss;
+        Text(351, 30, boss ? "BOSS" : "ROUND", 17, boss ? Orange : Pale);
         Text(349, 48, $"{S.Index + 1:00}", 50, Milk, 70, bold);
         Text(412, 64, "/ 09", 23, Pale, 69, mono);
         for (int i = 0; i < 9; i++)
@@ -151,16 +153,26 @@ public partial class Machine
     void Footer()
     {
         Bevel(new(14, 817, 1572, 68), Case);
-        Button(32, 831, 187, 39, "BLUEPRINTS  " + S.Plans.Count, Cmd.Book, "Review your passive effects and full cell deck [Tab].", size: 17);
-        if (S.Plans.Count == 0)
-            Text(243, 842, "Reach the quota in three shots to open the shop. Clear nine rounds to win.", 18, Pale, 1000);
+        Button(32, 831, 138, 39, sheet == Sheet.Grid ? "BACK  [G]" : "GRID  [G]", sheet == Sheet.Grid ? Cmd.Close : Cmd.Grid, "View stations, bosses and active cores.", color: Amber, size: 17);
+        Button(183, 831, 142, 39, "DECK   [TAB]", Cmd.Book, "Inspect your deck and blueprints.", size: 17);
+        var cores = Enum.GetValues<Core>().Where(c => (game.Cores & c) != 0).ToArray();
+        if (S.Plans.Count + cores.Length == 0)
+            Text(347, 842, "Reach the quota in three shots to open the shop. Clear nine rounds to win.", 18, Pale, 1000);
         else
         {
-            float step = Math.Min(153, 1086f / S.Plans.Count);
+            float left = 345;
+            foreach (var core in cores)
+            {
+                Bevel(new(left, 831, 118, 40), Violet);
+                Mid(left + 4, 841, 110, core.Title(), 17, Ink);
+                Register(new(left, 831, 118, 40), Cmd.Info, tip: core.Description());
+                left += 128;
+            }
+            float step = Math.Min(153, (1335f - left) / Math.Max(1, S.Plans.Count));
             for (int i = 0; i < S.Plans.Count; i++)
             {
                 var print = Catalog.Prints[S.Plans[i]];
-                float x = 238 + i * step;
+                float x = left + i * step;
                 Bevel(new(x, 831, step - 8, 40), new("203446"), true, 2);
                 Mid(x + 5, 841, step - 18, print.Name, 17, Sky);
                 Register(new(x, 831, step - 8, 40), Cmd.Book, tip: print.Detail);
@@ -179,7 +191,9 @@ public partial class Machine
         string hint = partner is int p ? $"LINKED   {cards[lead].Value}  &  {cards[p].Value}   →   {new Feed(cards[lead], cards[p]).Value}" :
             "Right-click a match to link";
         Text(195, 600, hint, 18, partner == null ? Pale : Sky, 248);
-        Register(new(192, 590, 246, 39), Cmd.Info, tip: "Match numbers ignoring sign or share a non-Plain trait. Keep the first sign and both effects. Different traits cost 3E. Draw one replacement.");
+        bool coupled = (game.Cores & Core.Coupler) != 0;
+        Register(new(192, 590, 246, 39), Cmd.Info, tip: "Match numbers ignoring sign or share a non-Plain trait. Keep the first sign and both effects. " +
+            (coupled ? "Coupler links for free and draws up to two replacements." : "Different traits cost 3E. Draw one replacement."));
         Button(451, 594, 110, 34, $"PILE  {S.Pile.Count}", Cmd.Pile, "Inspect remaining cells in sorted order.", size: 16, enabled: !peek);
         Button(575, 594, 197, 34, S.Vent ? "REDRAW USED" : "REDRAW   [R]", Cmd.Redraw,
             "Discard the selected cell and draw another. Once per round.", size: 17,
@@ -232,7 +246,8 @@ public partial class Machine
                 tip += $" Forecast +{Num(check.Score)} with {check.Energy} energy left.";
             }
             if (matches && Over(shell.Grow(6)))
-                tip += $" Link with #{lead + 1} for +{Num(game.Preview(lead, partner: i).Score)}. Link costs {new Feed(cards[lead], cell).LinkCost}E. Spend both, draw one.";
+                tip += $" Link with #{lead + 1} for +{Num(game.Preview(lead, partner: i).Score)}. " +
+                    (coupled ? "Coupler links for free and refills both if able." : $"Link costs {new Feed(cards[lead], cell).LinkCost}E. Spend both, draw one.");
             else if (link.StartsWith("↔")) tip += " The numbers beside the arrows show matching hand slots.";
             Register(shell.Grow(6), Cmd.Pick, i, tip);
             if (matches) Register(new(x + 36, y + 86, 90, 31), Cmd.Link, i, tip);

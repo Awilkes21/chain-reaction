@@ -22,17 +22,18 @@ public static class Saves
             (uint)s.Carry > 4 || (uint)s.Cash > 10000 || (uint)s.Rerolls > 1024 ||
             s.Points < 0 || s.Total < s.Points || s.Total > 10_000_000_000_000 ||
             s.Cells.Count is < Run.HandSize or > Shop.MaxDeck || s.Pile.Count > Shop.MaxDeck ||
+            s.Stock.Length != (s.Phase == Phase.Shopping ? 6 : 0) ||
             s.Linked < 0 || s.Linked > s.Fired || s.Fired > Run.Shots * Run.Rounds.Length ||
             s.Hand.Count > Run.HandSize || !s.Cells.Concat(s.Hand).Concat(s.Pile).All(Deck.Valid) ||
             s.Plans.Any(p => !Enum.IsDefined(p)) || s.Plans.Distinct().Count() != s.Plans.Count ||
             !s.Rack.Valid()) throw new InvalidDataException("Corrupt or incompatible save.");
 
-        bool cleared = s.Points >= Run.Rounds[s.Index].Quota;
+        var run = new Run(s);
+        bool cleared = s.Points >= run.Round.Quota;
         bool last = s.Index == Run.Rounds.Length - 1;
         if (s.Phase != (cleared ? (last ? Phase.Won : Phase.Shopping)
                 : s.Used == Run.Shots ? Phase.Lost : Phase.Playing) ||
             (s.Phase == Phase.Playing && s.Hand.Count < Run.HandSize - s.Used * 2) ||
-            s.Stock.Length != (s.Phase == Phase.Shopping ? 6 : 0) ||
             (s.Draft.Length != 0 && (s.Draft.Length != 3 || s.Stock.Length != 6 ||
                 s.Stock[5]?.Cell != s.Draft[0] || !s.Draft.All(Deck.Valid))) ||
             s.Stock.OfType<Offer>().Any(o => o.Price is < 1 or > 20 ||
@@ -40,7 +41,7 @@ public static class Saves
                 o.Part is Part p && !Enum.IsDefined(p) ||
                 o.Plan is Plan bp && (!Enum.IsDefined(bp) || s.Plans.Contains(bp)) ||
                 o.Cell is Cell cell && !Deck.Valid(cell))) throw new InvalidDataException("Invalid run phase.");
-        return new(s);
+        return run;
     }
 
     public static void Write(Run run, string path)

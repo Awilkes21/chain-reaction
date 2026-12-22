@@ -47,15 +47,15 @@ public partial class Machine
     void Guide()
     {
         string[] titles = ["01    BEAT THE QUOTA","02    FEED THE BAY","03    BUILD A PATH",
-            "04    PATCH BOTH TRACKS","05    WATCH ENERGY","06    BUY A BETTER ENGINE"];
+            "04    PATCH BOTH TRACKS","05    WATCH ENERGY","06    ROUTE THE GRID"];
         string[] notes =
         [
-            "Reach the displayed output in up to three shots. Clear nine rounds to win. Each unused shot pays $1 extra. The blue bonus pays $2 if you meet it on any one shot and clear.",
+            "Reach the displayed output in up to three shots. Clear nine rounds to win. Each unused shot pays $1 extra. The blue order pays $2 if you meet it on any one shot and clear.",
             "Right-click to link equal numbers (±) or the same special trait. Add magnitudes, keep the first sign and both effects. Mixed traits cost 3E. Space fires. Draw one per shot. R redraws once per round.",
             "Drag or click a part, then hover over a socket to preview the swap. Try Fork after Gain. Right-click returns a part to the bench. Esc cancels. Z undoes edits since the last shot.",
             "Signals move right through gaps. Click A or B to choose the input. Click a part’s OUT jack to cross tracks. Fork sends to both. A Bus combines arrivals. Other parts fire once per arrival.",
-            "Energy refills each shot. Each column runs A before B. A dry part passes through unchanged. Memories last one round. Fuses burn permanently. P previews every step. L reviews the last shot.",
-            "Both tracks score. A lone output gets +50% Focus, or +100% with 5 energy left. Negatives usually score zero. Shops sell parts, passive blueprints and deck changes. Tab shows your collection."
+            "Energy refills each shot. Each column runs A before B. A dry part passes through unchanged. Memories last one round. One output gets +50% Focus, or +100% at 5E left. P previews every step. L reviews the last shot.",
+            "G opens the grid. After shopping, pick a lit station. Cores stay active all run. Reclaimers give two free cuts or boosts. Keep at least five cells. Inspect each red boss before choosing a route."
         ];
         for (int i = 0; i < 6; i++)
         {
@@ -103,12 +103,16 @@ public partial class Machine
             float y = 231 + i * 39;
             if (i % 2 == 0) Box(219, y - 6, 1160, 36, Case.Darkened(.38f));
             string source = e.Cell is Cell cell ? $"{cell.Trait} {cell.Value}" : e.Plan is Plan plan ? Catalog.Prints[plan].Name :
+                e.Kind == ActionKind.Core ? e.Module.Title() :
+                e.Kind == ActionKind.Boss ? e.Boss.Title() :
                 e.Part is Part p ? Catalog.Parts[p].Name : e.Kind == ActionKind.Travel ? SlotName(e.From) : "";
             string[] cells = [(1+page*Rows+i).ToString("00"),SlotName(e.Slot),e.Kind.ToString().ToUpperInvariant(),
                 source,e.Before.ToString(),e.After.ToString(),e.Energy.ToString(),e.Points.ToString()];
             var color = e.Kind switch
             {
                 ActionKind.Travel => Pale,
+                ActionKind.Core => Violet,
+                ActionKind.Boss => Amber,
                 ActionKind.Copy or ActionKind.Blueprint => Sky,
                 ActionKind.Output or ActionKind.Focus or ActionKind.Bonus => Lime,
                 ActionKind.Bypass or ActionKind.Limit or ActionKind.Burn => Red,

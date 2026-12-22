@@ -2,9 +2,9 @@ using Circuit;
 using System.Diagnostics;
 using static Circuit.Part;
 
-if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks"))
+if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes"))
 {
-    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]");
+    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft|lean|risk|paired|wired]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]  |  routes [count] [seed]");
     return;
 }
 bool traceMode = args[0] == "trace";
@@ -12,7 +12,7 @@ uint start = 1;
 int n = 100;
 if (args.Length > 1 && (traceMode ? !uint.TryParse(args[1], out start) :
     !int.TryParse(args[1], out n) || n is < 1 or > 10_000_000) ||
-    args.Length > 2 && (traceMode ? args[2] is not ("pulse" or "swarm" or "power" or "general" or "fixed" or "solo" or "open" or "links" or "draft") :
+    args.Length > 2 && (traceMode ? args[2] is not ("pulse" or "swarm" or "power" or "general" or "fixed" or "solo" or "open" or "links" or "draft" or "lean" or "risk" or "paired" or "wired") :
     !uint.TryParse(args[2], out start)))
 {
     Console.Error.WriteLine("Use a count of 1 to 10000000, a uint seed and a listed bot.");
@@ -25,12 +25,13 @@ else if (args[0] == "sweep") Sweep(n, start);
 else if (args[0] == "trace") Play(start, args.ElementAtOrDefault(2) ?? "general", true);
 else
 {
-    string[] bots = args[0] == "decks" ? ["general", "links", "draft"] : ["fixed", "general", "pulse", "swarm", "power", "solo", "open"];
+    string[] bots = args[0] == "routes" ? ["links", "lean", "risk", "paired", "wired"] : args[0] == "decks" ? ["general", "links", "draft"] : ["fixed", "general", "pulse", "swarm", "power", "solo", "open"];
     foreach (string bot in bots)
     {
         int[] clears = new int[Run.Rounds.Length];
         var scores = new List<long>();
         var parts = Catalog.Parts.Keys.ToDictionary(p => p, _ => 0);
+        long speed = 0, risks = 0, cells = 0;
         int bypasses = 0, hits = 0, caps = 0, shots = 0, pairs = 0;
         for (uint i = 0; i < n; i++)
         {
@@ -42,6 +43,10 @@ else
                 foreach (var e in r.Events)
                     if (e.Kind == ActionKind.Hit) parts[e.Part!.Value]++;
             });
+            int rounds = g.S.Index + (g.S.Phase == Phase.Won ? 1 : 0);
+            speed += Run.Shots * rounds - (g.S.Fired - (g.S.Phase == Phase.Lost ? g.S.Used : 0));
+            risks += g.S.Path.Select((lane, i) => g.Grid.At(i, lane)!.Site).Count(s => s == Site.Overload);
+            cells += g.S.Cells.Count;
             shots += g.S.Fired;
             pairs += g.S.Linked;
             scores.Add(g.S.Best);
@@ -49,7 +54,8 @@ else
         }
         scores.Sort();
         Console.WriteLine($"{bot,-8} cumulative clears [{string.Join(", ", clears)}] of {n}. Peak shot p10/50/90 {scores[n / 10]}/{scores[n / 2]}/{scores[n * 9 / 10]}. Dry {bypasses}/{hits + bypasses}. Caps {caps}. Linked shots {pairs}/{shots}");
-        Console.WriteLine("  Paid/free hits  " + string.Join(" ", parts.OrderByDescending(kv => kv.Value).Select(k => $"{k.Key}={k.Value}")));
+        if (args[0] == "routes") Console.WriteLine($"  Per run    speed cash {speed / (double)n:0.00}    contracts attempted {risks / (double)n:0.00}    final deck {cells / (double)n:0.00}");
+        else Console.WriteLine("  Paid/free hits  " + string.Join(" ", parts.OrderByDescending(kv => kv.Value).Select(k => $"{k.Key}={k.Value}")));
     }
 }
 Console.WriteLine($"Elapsed {clock.Elapsed.TotalSeconds:0.00}s");
@@ -99,8 +105,15 @@ static void Sweep(int n, uint seed)
         d.Shuffle(plans);
         var trait = (Trait)d.Pick(6);
         int value = (1 + d.Pick(15)) * (trait == Trait.Inverse ? -1 : 1);
+        Core cores = Core.None;
+        for (int j = 0, count = d.Pick(3); j < count; j++) cores |= (Core)(1 << d.Pick(6));
+        var load = (TestLoad)d.Pick(4);
+        var second = (Trait)d.Pick(6);
         var s = new Shot(board, new(value, trait), d.Pick(2), 5 + d.Pick(11),
-            d.Next(), plans[..d.Pick(8)], (TestLoad)d.Pick(4));
+            d.Next(), plans[..d.Pick(8)], load,
+            Partner: d.Pick(2) == 0 ? null : new Cell(second == Trait.Inverse ? -Math.Abs(value) : Math.Abs(value), second),
+            Cores: cores, DeckSize: 5 + d.Pick(20), HotSlot: load == TestLoad.Friction ? d.Pick(12) : null,
+            BypassLimiter: load == TestLoad.Limiter && d.Pick(2) == 0);
         var r = Engine.Run(s);
         if (r.Energy is < 0 or > Engine.MaxEnergy || r.Score != r.Events.Sum(e => e.Points) ||
             r.Outputs > Engine.MaxSignals || r.Hits > Engine.MaxHits) throw new Exception($"Invariant failure at {i}");
@@ -111,7 +124,7 @@ static void Sweep(int n, uint seed)
         if (r.Score > max)
         {
             max = r.Score;
-            example = $"#{i} {s.Cell}   {string.Join(" ", board.Select(c => c!.Kind + (c.Cross ? "/" : "")))}   {string.Join(" ", s.Plans!)}";
+            example = $"#{i} {s.Cell} {s.Partner} {s.Cores} {s.Load}   {string.Join(" ", board.Select(c => c!.Kind + (c.Cross ? "/" : "")))}   {string.Join(" ", s.Plans!)}";
         }
     }
     Array.Sort(scores);
@@ -155,7 +168,7 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
         }
         int index = Enumerable.Range(0, s.Hand.Count).MaxBy(i => g.Preview(i).Score);
         int? partner = null;
-        if (bot is "links" or "draft")
+        if (bot is "links" or "draft" or "risk" or "lean" or "paired" or "wired")
         {
             long bestSingle = g.Preview(index).Score;
             long bestScore = bestSingle;
@@ -168,6 +181,7 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
                     (index, partner, bestScore) = (a, b, score);
                 }
         }
+        if (trace && s.Used == 0) Console.WriteLine($"{g.Current.Name}  /  {g.Cores}  /  {s.Cells.Count} cells");
         if (trace && partner is int link) Console.WriteLine($"Link with {s.Hand[link]}");
         if (trace) Console.WriteLine($"\nRound {s.Index + 1} / shot {s.Used + 1}  {s.Hand[index]}   {string.Join(" ", s.Rack.Board.Select(c => c == null ? "." : c.Kind + (c.Cross ? "/" : "")))}");
         var result = g.Fire(index, partner);
@@ -175,14 +189,37 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
         if (trace)
         {
             foreach (var e in result.Events)
-                Console.WriteLine($"  {e.Slot,2} {e.Kind,-10} {e.Part,-10} {e.Plan,-10} {e.Before,6} > {e.After,-6} {e.Energy}E  +{e.Points}");
+                Console.WriteLine($"  {e.Slot,2} {e.Kind,-10} {e.Part,-10} {(e.Module != Core.None ? e.Module.Title() : e.Boss != TestLoad.Normal ? e.Boss.ToString() : e.Plan?.ToString()),-10} {e.Before,6} > {e.After,-6} {e.Energy}E  +{e.Points}");
             Console.WriteLine($"Score {s.Points}/{g.Round.Quota}  Cash {s.Cash}   {s.Phase}");
         }
+        if (trace && s.Phase is Phase.Won or Phase.Shopping) Console.WriteLine(g.Reward);
         if (g.Shopping)
         {
+            Station destination = bot switch
+            {
+                "risk" => Prefer(Site.Overload, Core.Flyback, Core.Crossover),
+                "lean" => Prefer(Site.Reclaimer, Core.ThinFilm, Core.WarmStart),
+                "paired" => Prefer(Site.Archive, Core.Coupler, Core.Mirror),
+                "wired" => Prefer(Site.Foundry, Core.Crossover, Core.Flyback),
+                _ => g.Grid.DefaultExit(g.Current)
+            };
+            Station Prefer(Site job, Core first, Core second) => g.NextSites.MaxBy(node =>
+                (node.Core == first ? 5 : node.Core == second ? 3 : 0) +
+                (node.Site == job ? 5 : node.Site == Site.Overload ? -1 : 0) +
+                (g.Grid.Exits(node).Any(t => t.Site == job) ? 1 : 0))!;
+
             if (bot != "fixed")
             {
                 if (trace) Console.WriteLine("Stock " + string.Join(", ", s.Stock.Select(o => o!.Part?.ToString() ?? o.Plan?.ToString() ?? o.Cell!.Value.ToString())));
+                while (g.Price(Service.Trim) == 0 || (bot == "lean" && s.Cells.Count > 6 && s.Cash >= 7))
+                {
+                    int drop = Enumerable.Range(0, s.Cells.Count).MinBy(i => s.Cells[i].Value + (s.Cells[i].Trait == Trait.Plain ? 0 : 3));
+                    bool boost = s.Cells.Count <= 6 || bot != "lean";
+                    if (boost && g.Price(Service.Boost) != 0) break;
+                    int target = boost ? Enumerable.Range(0, s.Cells.Count).Where(i => Math.Abs(s.Cells[i].Value) < 30).OrderByDescending(i => s.Cells[i].Value).FirstOrDefault(-1) : drop;
+                    if (!g.ServiceCell(boost ? Service.Boost : Service.Trim, target)) break;
+                    if (trace) Console.WriteLine($"{(boost ? "Boost" : "Cut")} #{target}");
+                }
                 int Rank(Offer o) => (bot, o.Part, o.Plan) switch
                 {
                     ("open", _, _) => 1,
@@ -201,7 +238,7 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
                 for (int j = 0; j < 3; j++)
                 {
                     // Reserve the second purchase for a compatible cell when affordable.
-                    if (bot == "draft" && j == 1 && s.Draft.Length > 0 && s.Cash >= 3)
+                    if (bot is "draft" or "paired" && j == 1 && s.Draft.Length > 0 && s.Cash >= 3)
                     {
                         int pick = Enumerable.Range(0, s.Draft.Length).MaxBy(k =>
                             Deck.Links(s.Cells, s.Draft[k]) * 4 + s.Draft[k].Value);
@@ -216,14 +253,14 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
                             continue;
                         }
                     }
-                    var id = Enumerable.Range(0, 6).Where(i => s.Stock[i] is Offer item && Rank(item) > 0 && item.Price <= s.Cash)
-                        .OrderByDescending(i => Rank(s.Stock[i]!)).FirstOrDefault(-1);
+                    var id = Enumerable.Range(0, 6).Where(i => s.Stock[i] is Offer item && (Rank(item) > 0 || g.Price(item) == 0) && g.Price(item) <= s.Cash)
+                        .OrderByDescending(i => Rank(s.Stock[i]!) + (g.Price(s.Stock[i]!) == 0 ? 20 : 0)).FirstOrDefault(-1);
                     if (id >= 0 && g.Buy(id)) { if (trace) Console.WriteLine($"Buy {id}"); continue; }
                     if (s.Capacity < 10 && g.ServiceCell(Service.Expand, 0)) continue;
                     if (s.Cash < 5 || !g.Reroll()) break;
                 }
             }
-            g.Next();
+            if (!g.Next(destination.Lane)) throw new Exception(g.Error);
         }
     }
     return g;

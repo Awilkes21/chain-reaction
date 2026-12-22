@@ -45,7 +45,20 @@ public partial class Machine
         Bevel(new(14, 148, 1176, 418), Case);
         Bevel(new(29, 197, 1146, 331), new("1d242b"), true);
         Text(39, 161, "PATCH BAY", 22, Milk, 145);
-        Text(189, 164, "Click an OUT jack to switch tracks. Right-click a part to remove.", 17, Pale, 541);
+        bool boss = game.Current.Site == Site.Boss;
+        string status = playingBack ? previousRule : game.BossStatus(partner.HasValue);
+        string message = boss ? $"{game.Current.Name.ToUpperInvariant()}    /    {status}" :
+            S.Index == 0 ? "Click an OUT jack to switch tracks. Right-click a part to remove." :
+            game.Current.Site switch
+            {
+                Site.Core => $"{game.Current.Name.ToUpperInvariant()}    /    Core installed. Hover over it below for details.",
+                Site.Archive => "ARCHIVE    /    Clear for one free blueprint.",
+                Site.Reclaimer => "RECLAIMER    /    Clear for two free cell removals or boosts.",
+                Site.Foundry => "FOUNDRY    /    Clear for one free part.",
+                _ => $"OVERLOAD    /    +30% quota for an extra ${PowerGrid.ContractBonus}."
+            };
+        Text(189, 164, message, 17, boss ? Amber : Pale, 541);
+        Register(new(186, 152, 546, 42), Cmd.Info, tip: game.Current.Rule);
         Button(771, 157, 226, 31, "PREVIEW LOG   [P]", Cmd.Trace,
             "Inspect every signal, energy change and scoring step.", size: 16, enabled: preview != null);
         Button(1010, 157, 152, 31, "UNDO   [Z]", Cmd.Undo, "Undo the last layout edit.", size: 16, enabled: game.CanUndo);
@@ -137,15 +150,27 @@ public partial class Machine
                 else if (Over(box) || held == s) Rim(box.Grow(3), held == s ? Orange : Milk, 3);
             }
         }
+        if ((playingBack ? previousHot : S.HotSlot) is int heated)
+        {
+            var c = Center(heated);
+            Rim(new(c.X - 68, c.Y - 65, 136, 130), Red, 3);
+            Box(c.X - 26, c.Y - 72, 52, 19, Red);
+            Mid(c.X - 24, c.Y - 73, 48, "+2E", 16, Ink, mono);
+        }
         if (playingBack) Flight();
         var load = game.Round.Load;
         string hint = trial != null ? $"Test fit    /    {Num(preview!.Score)} → {Num(trial.Score)} points. Place to apply, Esc to cancel." :
-            load != TestLoad.Normal ? $"{load.ToString().ToUpperInvariant()}   /   {load.Describe()}" :
+            load != TestLoad.Normal ? load switch
+            {
+                TestLoad.Sag => "Spend every last unit of energy to recover full power.",
+                TestLoad.Friction => "The first working socket heats up. Move its part before firing again.",
+                _ => "Switch between linked and single shots for full output above 70."
+            } :
             held != -1 ? PartTip(Rack.At(held)!.Kind) :
             S.Index == 0 && !Rack.Board.Any(c => c?.Kind == Part.Fork)
             ? "Try a Fork after Gain to score on both tracks." : "Flows left to right. Empty sockets pass signals through.";
         Text(40, 534, hint, 18, load == TestLoad.Normal ? Milk : Amber, 635);
-        string order = S.Filled ? "BONUS SECURED   +$2" : "BONUS   +$2   /   " + game.Round.Request;
+        string order = S.Filled ? "ORDER FILLED   +$2" : "ORDER   +$2   /   " + game.Round.Request;
         Text(732, 534, order, 18, S.Filled ? Lime : Sky, 433);
         Register(new(717, 529, 447, 34), Cmd.Info, tip: "Meet this condition on any one shot, then clear this round to earn $2 extra.");
     }

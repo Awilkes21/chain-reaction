@@ -9,7 +9,17 @@ public partial class Machine
     {
         Bevel(new(14, 148, 1572, 654), Case);
         Text(41, 168, "SUPPLY COUNTER", 35, Milk, 360, bold);
-        Text(364, 176, $"Round clear   +${S.LastReward}   /   {(S.Filled ? "bonus included" : "bonus missed")}", 20, Lime, 488);
+        var payout = game.Reward;
+        string contract = payout.Contract > 0 ? $"   +   ${payout.Contract} risk" : "";
+        Text(343, 161, $"${payout.Base} base   +   ${payout.Speed} speed   +   ${payout.Order} order{contract}    =    ${S.LastReward}", 21, Lime, 622);
+        string bonus = S.Credits == 0 ? "Clear early for $1 per unused shot." : game.Current.Site switch
+        {
+            Site.Reclaimer => $"Reclaimer   /   {S.Credits} free {(S.Credits == 1 ? "action" : "actions")} left. Remove or boost a cell.",
+            Site.Foundry => "Foundry   /   Take one part free.",
+            _ when game.FreePart => "Archive   /   All blueprints owned. Take one part free.",
+            _ => "Archive   /   Take one blueprint free."
+        };
+        Text(344, 191, bonus, 18, S.Credits > 0 ? Amber : Pale, 618);
         Button(993, 164, 240, 45, "VIEW CIRCUIT", Cmd.Peek, "Inspect your layout before buying.");
         Button(1252, 164, 298, 45, "REROLL   $" + game.RollCost, Cmd.Reroll, "Replace unsold stock. Cost increases by $1 each time.", enabled: S.Cash >= game.RollCost);
         for (int i = 0; i < 6; i++)
@@ -58,13 +68,19 @@ public partial class Machine
                 continue;
             }
             Wrap(x + 16, 312, 203, detail, 17, Pale);
-            Button(x + 14, 403, 206, 41, "BUY    $" + o.Price, Cmd.Buy,
+            int price = game.Price(o);
+            Button(x + 14, 403, 206, 41, price == 0 ? "TAKE FREE" : "BUY    $" + price, Cmd.Buy,
                 o.Plan != null ? "Applies automatically for the rest of this run." : "Fit this part from the bench next round.", i,
-                    Ivory, 19, S.Cash >= o.Price);
+                    price == 0 ? Lime : Ivory, 19, S.Cash >= price);
         }
         Bevel(new(40, 477, 950, 229), Ink, true);
         Text(57, 490, "CELL WORKSHOP", 21, Milk);
-        Text(253, 492, $"Select a cell to modify   /   {S.Cells.Count} in deck", 17, Pale, 400);
+        int n = S.Cells.Count;
+        static string Chance(int count) => $"{Run.HandSize * 100d / count:0}%";
+        bool cut = n > Run.HandSize && Over(new(426, 641, 174, 46));
+        Text(253, 492, cut ? $"Remove   /   {n} → {n - 1} cells    •    {Chance(n)} → {Chance(n - 1)} opening draw" :
+            $"{n} cells   /   {Chance(n)} opening draw per cell", 17, cut ? Lime : Pale, 409);
+        Register(new(249, 484, 414, 34), Cmd.Info, tip: "Each individual cell has this chance to be in your five-cell starting hand. Removing weak cells raises it for every cell you keep.");
         Text(682, 492, $"{Deck.Links(S.Cells, S.Cells[deckIndex], deckIndex)} compatible partners", 17, Sky, 282);
         for (int i = 0; i < S.Cells.Count; i++)
         {
@@ -80,13 +96,23 @@ public partial class Machine
         }
         string[] verbs = ["+3 VALUE", "COPY", "REMOVE", "CHARGE", "+1 ENERGY"];
         string[] tips = ["Increase magnitude by 3, up to 30. Negative cells become more negative.",
-            "Add an exact copy to the deck. Limit 24 cells.", "Remove this cell. Keep at least five.",
+            "Add an exact copy to the deck. Limit 24 cells.", "Thin your deck to draw the cells you want more often. Keep at least five.",
             "Replace the trait with Charged. Make the value positive.", "Permanently increase starting energy. Maximum 11."];
         for (int i = 0; i < verbs.Length; i++)
         {
-            int cost = Shop.Cost((Service)i, S.Capacity);
-            Button(58 + 184 * i, 641, 174, 46, $"{verbs[i]}  ${cost}", Cmd.Service, tips[i], i, i == 4 ? Lime : null, 17,
-                cost <= S.Cash && (i != 4 || S.Capacity < Shop.MaxCapacity));
+            var service = (Service)i;
+            int cost = game.Price(service);
+            bool possible = service switch
+            {
+                Service.Trim => n > Run.HandSize,
+                Service.Clone => n < Shop.MaxDeck,
+                Service.Boost => Math.Abs(S.Cells[deckIndex].Value) < 30,
+                Service.Charge => S.Cells[deckIndex].Trait != Trait.Charged,
+                _ => S.Capacity < Shop.MaxCapacity
+            };
+            string fee = cost == 0 ? "FREE" : "$" + cost;
+            Button(58 + 184 * i, 641, 174, 46, $"{verbs[i]}  {fee}", Cmd.Service, tips[i], i,
+                cost == 0 ? Amber : i == 4 ? Lime : null, 17, cost <= S.Cash && possible);
         }
         Bevel(new(1008, 477, 541, 229), Ink, true);
         Text(1025, 490, "SPARE PARTS", 20, Milk);
@@ -98,10 +124,17 @@ public partial class Machine
             if (chip == null) { Bevel(new(x, y, 113, 64), Case, true); continue; }
             Button(x, y, 113, 64, Catalog.Parts[chip.Kind].Name, Cmd.Sell, "Sell this spare for $1. " + PartTip(chip.Kind), i, Face(chip.Kind), 17);
         }
-        var next = Run.Rounds[S.Index + 1];
-        Text(45, 737, $"NEXT    /    {S.Index + 2:00}     QUOTA   {Num(next.Quota)}", 24, Milk, 385, mono);
-        Text(474, 739, next.Load == TestLoad.Normal ? "Standard load" : $"{next.Load.ToString().ToUpperInvariant()}    {next.Load.Describe()}", 19, Amber, 660);
-        Button(1162, 722, 387, 60, "NEXT ROUND   [ENTER]", Cmd.Next, "Return to the patch bay. Cash carries over.", color: Orange, size: 25);
+        var next = game.NextSites.First();
+        string feature = next.Site switch
+        {
+            Site.Boss => $"BOSS   /   {next.Name.ToUpperInvariant()}",
+            Site.Core => "INSTALL A CORE",
+            _ => $"CHOOSE A ROUTE   /   {game.NextSites.Count()} EXITS"
+        };
+        Text(45, 737, feature, 24, Milk, 370, mono);
+        if (next.Site == Site.Boss) Wrap(439, 726, 683, next.Rule, 18, Amber);
+        else Text(439, 739, string.Join("    /    ", game.NextSites.Select(s => s.Name)), 20, Amber, 672);
+        Button(1162, 722, 387, 60, "ROUTE GRID   [ENTER]", Cmd.Grid, "Inspect stations and choose a route. Cash carries over.", color: Orange, size: 25);
     }
 
     void DraftSheet()
@@ -161,7 +194,7 @@ public partial class Machine
             Mid(x, 418, 292, titles[i], 19, Pale, mono);
             Mid(x, 454, 292, Num(vals[i]), 44, Milk, mono);
         }
-        Mid(180, 559, 1240, won ? "Line complete. Try a different circuit on the same seed." :
+        Mid(180, 559, 1240, won ? $"Final payout   ${S.LastReward}    /    ${game.Reward.Speed} speed bonus    /    {S.Linked} linked shots this run" :
             "Inspect the last shot to see where the signal lost power, or try another route.", 22, Pale);
         Button(276, 629, 297, 67, "LAST SHOT", Cmd.Last, enabled: last != null);
         Button(598, 629, 367, 67, "RETRY SEED", Cmd.Retry);

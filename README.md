@@ -2,7 +2,7 @@
 
 Build an instrument that turns numbered cells into production runs. Hit nine quotas in three shots apiece. Send one pulse through a bank of amplifiers, split a wave across two tracks, or fold several copies back into a single high-value output.
 
-![A late-round patch bay with a single primary track and two branches](docs/Board.png)
+![A late-round machine crosses tracks twice to trigger Crossover against the Governor](docs/Board.png)
 
 ## Play on Windows
 
@@ -27,17 +27,39 @@ No service or asset download is needed to play after building. The panels, cable
 2. Hold the blue Fork over the upper track to the right of Gain. Compare **Test Fit** with the original preview. A single output earns Focus. Two outputs trade that bonus for a second score and more ways to use the other track.
 3. Drop the part, then press Space. Both tracks contribute to the same quota. Energy refills on every shot. A dry part passes a signal along unchanged. Use **Preview Log** to check timing, costs and bonuses.
 4. Try a gold cell when a clear is already secure. Each unused shot pays $1, and satisfying the blue objective on any one shot pays $2 on a clear. Cash carries to the next shop.
-5. Read the next challenge before buying. Combine a Lens with small inputs, move a Dynamo ahead of a Turbine, or switch a lower output into an upper Bus to merge arrivals. Finish nine rounds to win.
+5. Open **Grid** with G to inspect the next boss before buying. After shopping, press Enter to choose a station and Enter again to connect. Combine a Lens with small inputs, move a Dynamo ahead of a Turbine, or switch a lower output into an upper Bus to merge arrivals. Finish nine rounds to win.
+
+## Plan a route
+
+![Grid Dispatch after Brownout, with three possible cores and two blue exits from Coupler](docs/Grid.png)
+
+Read the grid left to right. Green traces record your path. Amber traces lead to the next choices. Click any station to read its rules and see its exits in blue. You can plan from the patch bay, then commit after a clear. Every station is a production round. On rounds four and seven, the selected core switches on immediately and stays installed until the run ends. Each core connects to two of the next three jobs.
+
+* **Reclaimer** gives two free workshop actions. Spend each on removing a cell or increasing its magnitude by three.
+* **Foundry** gives one free part. **Archive** gives one free blueprint, or a part once you own every blueprint.
+* **Overload** raises that quota by 30% for an extra $8 on a clear.
+
+Each clear pays $5 base, **$2 extra for a one-shot clear** or **$1 extra for two shots**, plus $2 for a completed order. The preview shows the speed bonus when a shot would clear. The supply counter itemizes the payout. Cash carries forward. Free actions survive rerolls but expire when you connect to the next station.
+
+| Boss | Rule | How to respond |
+| --- | --- | --- |
+| 03 Brownout | Start two energy short | Finish a shot at zero energy for full power on the next shot. |
+| 06 Ratchet | Repeat hits cost one extra. The first working socket heats up for the next shot. | Move the part away from the red socket or budget two extra energy there on the first arrival. |
+| 09 Governor | Each pulse scores half the excess above 70 | Alternate a single input with a linked pair to bypass the limit each time you switch. |
+
+Try seed **27**. Clear Reclaimer in round two and trim weak cells. After Brownout, choose Coupler to keep linked shots affordable. That route reaches Overload or another Reclaimer. Later, Crossover lets a crossed Gain create a copy for Relay. Another approach is to build around Thin Film, which rewards single shots with up to four extra energy as the deck shrinks.
 
 ## Link cells and shape your deck
 
-Select a lead cell. Right-click a second cell with the same absolute number or the same non-Plain trait. The link adds their magnitudes, keeps the first sign and applies both effects. Traits stack. Mixed traits cost 3 energy. Matching traits link free, including two identical Plain values. Each shot refills one slot if possible. Using two cells leaves a smaller hand for this round.
+Select a lead cell. Right-click a second cell with the same absolute number or the same non-Plain trait. The link adds their magnitudes, keeps the first sign and applies both effects. Traits stack. Mixed traits cost 3 energy. Matching traits link free, including two identical Plain values. Each shot normally refills one slot. Using two cells leaves a smaller hand for this round. Coupler makes mixed links free and refills both slots if possible.
 
 Try **New Run → type 9 → Play Seed**. Select Charged 4 and link Twin 4. You'll get an 8 on each track and meet the parallel bonus condition. Charged supplies the 3 energy for the link. As a second experiment, try linking 7 and −7 with an installed Rectifier. Change the lead to see the effect of polarity.
 
 **Open Draft** previews three cells for free in the shop. Two offers are chosen to match your deck when stock rolls. Pay $3 to add one cell or trade an existing cell for it. Check the blue outlines for compatible partners. A shop reroll refreshes all offers, including this draft. Changing your deck does not reroll the cards.
 
-![Supply counter with part, blueprint and cell offers](docs/Shop.png)
+**Remove** normally costs $2. Hover it to see how a cut improves your opening draw. For a specific cell, going from ten to nine cells improves the chance from 50% to about 56%. At the five-cell minimum you always draw the entire deck, leaving no reserve for redraws.
+
+![Reclaimer supply counter with free workshop actions and an itemized payout](docs/Shop.png)
 
 ## Controls
 
@@ -56,7 +78,8 @@ Try **New Run → type 9 → Play Seed**. Select Charged 4 and link Twin 4. You'
 | Guide / collection | F1 / Tab |
 | Speed / audio | S cycles 1×, 2×, fast and instant. M toggles sound |
 | Cancel / close | Esc |
-| Leave shop | Next Round or Enter |
+| Inspect grid / return | G. Click any station to inspect it |
+| Leave shop | Route Grid or Enter. Select a lit station with the mouse, ↑ / ↓ or its displayed number, then Connect or Enter |
 | Replay a seed | New Run, then Retry Seed or type up to eight digits and click Play Seed |
 
 The single autosave lives at `user://shift-v1.json` (normally `%APPDATA%\Godot\app_userdata\Chain Reaction\shift-v1.json`). The game writes settled actions via a temporary file and resumes on launch. Firing commits the result before animation. The last trace, undo history, highlighted cell and presentation preferences are session state. Starting a fresh run replaces the save.
@@ -72,6 +95,8 @@ These PowerShell commands use the same local SDK selection as Play.cmd.
 .\Play.cmd lab runs 1000 1
 .\Play.cmd lab hands 1000 1
 .\Play.cmd lab decks 1000 1
+.\Play.cmd lab routes 1000 1
+.\Play.cmd lab trace 27 lean
 .\Play.cmd lab sweep 100000 1
 ```
 

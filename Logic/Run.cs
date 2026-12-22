@@ -58,6 +58,12 @@ public sealed class State
     public uint Seed { get; set; }
     public Phase Phase { get; set; }
     public int Index { get; set; }
+    public List<int> Path { get; set; } = [];
+    public int GridStart { get; set; }
+    public int Credits { get; set; }
+    public int? HotSlot { get; set; }
+    public bool LastLinked { get; set; }
+    public bool FullPower { get; set; }
     public int Used { get; set; }
     public int Cash { get; set; }
     public int Capacity { get; set; } = 7;
@@ -81,19 +87,19 @@ public sealed class State
     public Cell[] Draft { get; set; } = [];
 }
 
-public sealed class Run
+public sealed partial class Run
 {
     public static readonly Round[] Rounds =
     [
-        new(65, Order.Parallel), new(120, Order.Spare), new(150, Order.Exact, TestLoad.Sag),
-        new(235, Order.Busy), new(340, Order.Big), new(470, Order.Dual, TestLoad.Friction),
-        new(660, Order.Risk), new(900, Order.Exact), new(1150, Order.Parallel, TestLoad.Limiter)
+        new(65, Order.Parallel), new(120, Order.Spare), new(165, Order.Exact, TestLoad.Sag),
+        new(255, Order.Busy), new(390, Order.Big), new(600, Order.Dual, TestLoad.Friction),
+        new(850, Order.Risk), new(1200, Order.Exact), new(1800, Order.Parallel, TestLoad.Limiter)
     ];
 
     public const int Shots = 3, HandSize = 5;
     public State S { get; }
-    public Round Round => Rounds[S.Index];
-    public int Energy => S.Capacity + S.Carry - (Round.Load == TestLoad.Sag ? 2 : 0);
+    public Round Round => Current.Round;
+    public int Energy => S.Capacity + S.Carry - (Round.Load == TestLoad.Sag && !S.FullPower ? 2 : 0);
     public int RollCost => 1 + S.Rerolls;
     public bool CanUndo => edits.Count > 0;
     public bool Playing => S.Phase == Phase.Playing;
@@ -103,13 +109,28 @@ public sealed class Run
 
     public Run(uint seed)
     {
-        S = new() { Seed = seed };
+        S = new() { Seed = seed, Path = [1] };
+        Grid = new(seed);
         Deal();
     }
 
     internal Run(State state)
     {
         S = state;
+        Grid = new(state.Seed, S.Path.Count == 0 ? S.Index + 1 : S.GridStart);
+        if (S.Path.Count == 0)
+        {
+            // Old saves keep their active quota and gain no retroactive cores or credit.
+            S.GridStart = S.Index + 1;
+            S.Path.Add(1);
+            while (S.Path.Count <= S.Index)
+                S.Path.Add(Grid.DefaultExit(Grid.At(S.Path.Count - 1, S.Path[^1])!).Lane);
+        }
+        if (S.Path.Count != S.Index + 1 || !Grid.Valid(S.Path) || S.GridStart < 0 || S.GridStart > S.Path.Count
+            || S.Credits < 0 || S.Credits > (Shopping ? MaxCredits : 0)
+            || S.HotSlot is < 0 or >= Engine.Slots || (S.HotSlot != null && Round.Load != TestLoad.Friction)
+            || (S.FullPower && Round.Load != TestLoad.Sag))
+            throw new InvalidDataException("Invalid power grid state.");
         // A v1 shop saved before drafts existed still has the original offer.
         if (Shopping && S.Draft.Length == 0 && S.Stock[5]?.Cell is Cell cell)
             S.Draft = Shop.Draft(Stream(4, S.Rerolls), cell, S.Cells);
@@ -128,6 +149,9 @@ public sealed class Run
     {
         S.Phase = Phase.Playing;
         S.Filled = S.Vent = false;
+        S.FullPower = S.LastLinked = false;
+        S.HotSlot = null;
+        S.Credits = 0;
         S.Used = S.Carry = S.Rerolls = 0;
         S.Points = 0;
         S.Stock = [];
@@ -206,7 +230,8 @@ public sealed class Run
         if (partner is int j && !CanLink(i, j)) throw new InvalidOperationException("Select two distinct, matching cells.");
         var rack = layout ?? S.Rack;
         return Engine.Run(new(rack.Board, S.Hand[i], rack.Track, Energy, Stream(2, S.Used),
-            S.Plans.ToArray(), Round.Load, partner is int k ? S.Hand[k] : null));
+            S.Plans.ToArray(), Round.Load, partner is int k ? S.Hand[k] : null,
+            Cores, S.Cells.Count, S.HotSlot, BypassLimiter(partner.HasValue)));
     }
 
     public Result Fire(int i, int? partner = null)
@@ -220,20 +245,29 @@ public sealed class Run
         S.Points += r.Score;
         S.Total += r.Score;
         S.Best = Math.Max(S.Best, r.Score);
+        S.LastLinked = partner.HasValue;
+        S.FullPower = Round.Load == TestLoad.Sag && r.Energy == 0;
+        if (Round.Load == TestLoad.Friction)
+            S.HotSlot = r.Events.Where(e => e.Kind == ActionKind.Hit).Select(e => (int?)e.Slot).FirstOrDefault();
         S.Used++;
         S.Fired++;
         S.TotalHits += r.Hits;
-        // One refill per shot. Remove the partner first, then adjust the lead index.
+        // Coupler draws a second replacement when possible. Otherwise remove the partner first.
         if (partner is int j)
         {
             S.Linked++;
-            S.Hand.RemoveAt(j);
-            if (j < i) i--;
+            if ((Cores & Core.Coupler) != 0 && S.Pile.Count >= 2) Replace(j);
+            else
+            {
+                S.Hand.RemoveAt(j);
+                if (j < i) i--;
+            }
         }
         Replace(i);
         if (S.Points >= Round.Quota)
         {
-            S.LastReward = 5 + Shots - S.Used + (S.Filled ? 2 : 0);
+            S.LastReward = Reward.Total;
+            S.Credits = MaxCredits;
             S.Cash += S.LastReward;
             S.Phase = S.Index == Rounds.Length - 1 ? Phase.Won : Phase.Shopping;
             if (Shopping) Restock();
@@ -246,7 +280,8 @@ public sealed class Run
     {
         if (!Shopping || i < 0 || i >= S.Stock.Length || S.Stock[i] is not Offer offer)
             return Fail("Offer unavailable.");
-        if (S.Cash < offer.Price) return Fail("Insufficient cash.");
+        int price = Price(offer);
+        if (S.Cash < price) return Fail("Insufficient cash.");
         if (offer.Part is Part part)
         {
             var empty = Array.IndexOf(S.Rack.Bench, null);
@@ -256,7 +291,8 @@ public sealed class Run
         else if (offer.Plan is Plan plan) S.Plans.Add(plan);
         else if (offer.Cell != null) return DraftCell(0);
         else return Fail("No stock.");
-        S.Cash -= offer.Price;
+        S.Cash -= price;
+        if (price == 0) S.Credits--;
         S.Stock[i] = null;
         return true;
     }
@@ -305,7 +341,7 @@ public sealed class Run
     {
         if (!Shopping || !Enum.IsDefined(service) || i < 0 || i >= S.Cells.Count)
             return Fail("Select a cell.");
-        int cost = Shop.Cost(service, S.Capacity);
+        int cost = Price(service);
         if (S.Cash < cost) return Fail("Insufficient cash.");
         var cell = S.Cells[i];
         switch (service)
@@ -321,12 +357,16 @@ public sealed class Run
             default: return Fail("At limit or already charged.");
         }
         S.Cash -= cost;
+        if (cost == 0) S.Credits--;
         return true;
     }
 
-    public bool Next()
+    public bool Next(int? lane = null)
     {
         if (!Shopping) return Fail("Clear the quota first.");
+        var next = lane is int l ? Grid.At(S.Index + 1, l) : Grid.DefaultExit(Current);
+        if (next == null || !PowerGrid.Connects(Current, next)) return Fail("Choose a connected station.");
+        S.Path.Add(next.Lane);
         S.Index++;
         Deal();
         return true;

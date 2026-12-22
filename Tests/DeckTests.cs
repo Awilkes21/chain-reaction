@@ -85,7 +85,11 @@ public class DeckTests
     public void PairOrderUsesLeadPolarityAndCountsInverseOrder()
     {
         var g = new Run(27);
-        g.S.Index = 6;
+        while (g.S.Index < 6)
+        {
+            g.S.Path.Add(g.Grid.DefaultExit(g.Current).Lane);
+            g.S.Index++;
+        }
         g.S.Hand[0] = new(7);
         g.S.Hand[1] = new(-7, Trait.Inverse);
         Assert.Equal(0, g.Preview(1, partner: 0).Score);

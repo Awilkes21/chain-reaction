@@ -1,75 +1,68 @@
-# Prototype report and backlog
+# Chain Reaction prototype report
 
 ## What shipped
 
-The playable Windows prototype has three lines of three rounds each, six input traits, 16 parts, 12 blueprints, eight visits to the supply counter, three challenge rules and a run summary. Each run supports a fresh seed, replay and one local autosave. Dragging, two-click placement, reversing a patch, undo, a live test fit, cell forecasts and an event ledger all operate on the same simulator. See the [launch guide](../README.md) and [rules and extension guide](Engineering.md).
+A nine-round Windows prototype built in Godot 4.8 .NET with six input traits, 16 parts, 12 blueprints, six permanent core options, three bosses, eight supply counters, a seeded grid and one local autosave. The game includes input links, a choice of three cells per draft, deck edits, rerolls, drag and click construction, undo, exact shot and placement previews, an event ledger, playback speed settings, victory and defeat summaries, and seed replay.
 
-The Godot scene draws the instrument directly. It uses generated panels, cables, signal animations, noise texture, a seven-segment score and synthesized sounds. The desktop play area is designed at 1600×900 and defaults to 1280×720. A run starts on the instrument with a working circuit, the quota and a first experiment visible. Guide, preview and full collection are available in play.
+The scene draws physical panels, cables, electrical pulses, a scope, counters and a switching diagram. PCM audio is synthesized locally. Layout is designed at 1600×900 and defaults to 1280×720. See the [launch and controls guide](../README.md), [design notes](Design.md) and [rules and extension guide](Engineering.md).
 
-## Design choices and what changed
+## Design changes
 
-* **Shorter run.** Nine quotas of 65, 120, 150, 235, 340, 470, 660, 900 and 1,150. Three shots each, with early-clear cash and an optional one-shot order. Sag removes two energy in round three. Friction charges extra for repeat arrivals in round six. Limiter compresses individual pulses above 70 in round nine. Shops show the next load.
-* **Two tracks, six steps.** Empty sockets connect automatically. Cross switches and Fork make branching and merging possible while keeping routes legible. A limited forward queue plus one-shot retriggers replaces arbitrary feedback cycles. Reconfiguration is free between shots. Memory belongs to the part so moving it never resets a counter. A Fuse is a permanent sacrifice.
-* **Forecast before committing.** A shortfall bypasses a part and leaves the route intact. Players can compare exact results, including Jitter, before committing a scarce cell. Hovering a part over a destination temporarily recalculates wires, energy and score. The preview is deterministic, so trying every column can reveal a favorable Jitter roll. Whether this becomes repetitive needs human observation.
-* **Progression.** The shop sells parts, passive prints, cells and extra energy capacity. It supports copying, trimming, changing magnitude and converting a cell to Charged. There are no generic part levels or board expansions yet. Layout, new effects and deck changes carry most of the progression.
-* **First balance revision.** With quotas of 65, 105 and 125, a fixed Bias → Gain → Fork circuit cleared the first challenge on 194 of 200 seeds. Raising the second and third targets and later curve now leaves a reliable two-round learning window and requires an improvement for the first challenge.
-* **Second balance revision.** Removing Fork from a test policy resulted in 2 wins in 300 seeds. A fixed 50% single-output bonus brought it to 128/500. A continuously scaling energy bonus reached 216/500, but was awkward to predict mentally. A 4-energy threshold gave 212/500 and let a starting Bias → Gain tie the Fork path on plain cells. Focus now pays +50% on a lone output and +100% with at least 5 spare energy. That gave 202/500 and lets a player discover why a Dynamo or a Bus may be worth a socket.
-* **Interaction revisions.** Render inspection led to separate output and bonus values, an explicit energy-left label, grouped counts for simultaneous hits, stronger scoring feedback, and a hover preview. The input audit caught Enter falling through from the shop to a firing. The handler now stops after the phase change and the audit checks the shot counter.
+* **Grid Dispatch** keeps the short run. Each station is a production quota, so choosing a path adds no empty travel rounds. Three job columns offer services or an Overload contract. Two core junctions grant a permanent ability and close one downstream route. The layout is visible before spending. Sales, service credits and early-clear rewards are separate.
+* **Boss counterplay** changes from shot to shot. Drain energy against Brownout, move a hot socket's part against Ratchet, or alternate singles and pairs against Governor. The old rules only imposed static penalties. The status line and preview now reflect the previous shot. Repeat arrivals still cost extra on Ratchet, and the Governor's limit still applies to the first shot.
+* **Player builds** emerge from the selected cores, cells, hardware and prints. Thinning improves opening odds while cutting into the reserve needed for linked shots. The Reclaimer gives two free cuts or boosts. A lean deck can earn extra energy through Thin Film. Coupler, Mirror, Crossover, Flyback and Warm Start reward pairs, negative cells, copies, energy shortfalls and repeated use respectively.
+* **Two tracks, six columns** keep a chain readable. Empty sockets conduct and OUT jacks cross tracks. A forward queue with bounded retriggers replaces arbitrary feedback cycles. Editing stays free. Memories follow parts for one round. Fuse burns permanently. A solo output earns +50% Focus or +100% with at least five energy left. Earlier experiments showed this gives single-output machines a reason to compete with splits.
+* **Early clears** already paid $1 per unused shot. The preview now shows the speed bonus and the shop separates it from $5 base, $2 orders and $8 Overload rewards. I increased the contract from the initial $5 trial because a safe Reclaimer can supply $6 in boosts.
+* **Quotas** are 65, 120, 165, 255, 390, 600, 850, 1,200 and 1,800 before contracts. The new free actions and cores made the previous targets too easy for the search bots. The old seed 27 demonstration failed at 1,142 of 1,200 in round eight. Using linked inputs in the last two rounds and crossing both Gain parts in the finale restored the win. Old saves keep their existing round's target.
 
 ## Verification
 
-Godot 4.8 .NET built the project through its editor build path on Windows with the workspace .NET 10 SDK. The solution compiled with no warnings or errors. All 55 xUnit cases passed, including a 1,000-board repeatability test, a deliberately saturated copy circuit, a win that reloads before each shot, disk replacement and economic failure paths.
+The solution compiled with no warnings or errors. Godot's headless editor built the C# project. All 77 xUnit cases passed. They cover transformations, queue order, converging signals, limits, invalid layouts, replay, disk persistence, grid reachability and disconnected moves, shop failures, legacy saves, one to three shot payouts, every core and all three bosses. A full legal win reloads before each shot.
 
-The separate Godot scene audit exercises mouse placement, drag, crossing, undo, preview, help, firing, a shop purchase, keyboard navigation, defeat, restart, seed entry and victory. It runs headlessly and on a rendered viewport without touching the player save. The seed 27 win recorded 5,167 points, 22 shots, 99 part hits and a best shot of 499. Its final round scored 1,436 against 1,150. The exact actions are in [ShiftTests](../Tests/ShiftTests.cs) and [the input audit](../Game/Audit.cs). The bot named general uses a different sequence.
+The Godot audit ran headlessly and with a real rendered 1280×720 viewport on Windows. It checks placement, preview, crossing, undo, help, firing, purchases, grid inspection and selection by keyboard and mouse, a locked boss, two free Reclaimer actions, loss, restart, seeded victory, linked inputs, draw pile and draft replacement. See [the input audit](../Game/Audit.cs) and [the reload test](../Tests/ShiftTests.cs). The seed 27 win took **23 shots and 106 part hits for 6,781 points**. This scripted route differs from Lab's search policies.
 
-Inspected rendered screens at 1600×900 and 1280×720, including the first bay, firing, loaded board, live test fit, guide, event log, shop and victory. The [board](Board.png) and [shop](Shop.png) images are Godot captures. The rendered audit used dummy audio. No listening session, external player study or manual continuous playthrough was performed.
+Inspected the rendered [grid](Grid.png), [shop](Shop.png), [boss board](Board.png), speed bonus, Ratchet warning and operator guide. Reduced the width of station labels to keep them clear of the sockets. The rendered audit used dummy audio. No listening test, independent human study or continuous manual playthrough was performed.
 
-## Balance sample
+## Balance samples
 
-Run `.\Play.cmd lab runs 1000 1` to reproduce the following sample. Each bot used the same seeds 1–1,000. Each adaptive bot chooses a promising cell, samples local board changes and chooses the best immediate shot after edits. A policy controls priorities among affordable stock. Fixed makes no purchases. Open buys in stock order without a preference. Solo avoids Fork and copy-related purchases but can still draw Twin. Bots do not represent human skill or use every deck service.
+Use `.\Play.cmd lab routes 1000 1` to repeat five policies on seeds 1 through 1,000. Each policy samples machine edits for an immediately promising single cell, then tests whether an ordered pair would score more. Free offers count in purchase choices. Route priorities change both available services and core combinations. Each row measures a complete policy, so the table cannot isolate one core's causal effect.
 
-| Policy | Cleared 3 | Cleared 6 | Won | Peak shot p10 / median / p90 |
+| Policy | Cleared 3 | Cleared 6 | Won | Median best shot | Mean final deck | Mean speed cash |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Links, default route | 987 | 947 | 898 | 2,268 | 11.39 | $10.72 |
+| Lean, cuts toward six and prefers Thin Film | 959 | 764 | 705 | 1,722 | 6.15 | $7.69 |
+| Risk, pursues Overload | 830 | 814 | 811 | 2,952 | 11.14 | $10.28 |
+| Paired, drafts and seeks Coupler | 984 | 912 | 833 | 1,621 | 12.03 | $9.39 |
+| Wired, prefers Foundry and Crossover | 988 | 958 | 936 | 2,676 | 11.42 | $11.49 |
+
+The first Wired trial with the old quotas won all 100 seeds. After adjusting quotas, letting every cross add five and convert copies again produced 948 wins in 1,000. Limiting that effect to the original signal's first working cross reduced this to 936 and lowered the 90th percentile peak from 7,524 to 6,745. Wired remains strong. Risk lost 160 runs at the first contract. Lean lost 101 in round four. Its bot spends on cuts before part purchases, so test delaying those purchases before buffing Thin Film. The five policy runs took about 4.8 seconds locally.
+
+`.\Play.cmd lab runs 1000 1` tests the default path without input linking. Adaptive policies change purchasing preferences. Fixed buys nothing. Open buys in stock order. Solo avoids buying copy effects and Fork but can still draw Twin.
+
+| Policy | Cleared 3 | Cleared 6 | Won | Best shot p10 / median / p90 |
 | --- | ---: | ---: | ---: | ---: |
 | Fixed | 0 | 0 | 0 | 52 / 52 / 52 |
-| General | 968 | 876 | 806 | 140 / 1,096 / 2,457 |
-| Pulse | 970 | 911 | 714 | 360 / 1,056 / 2,592 |
-| Swarm | 861 | 620 | 530 | 60 / 651 / 1,944 |
-| Power | 881 | 720 | 574 | 60 / 798 / 2,058 |
-| Solo | 822 | 699 | 393 | 48 / 709 / 2,016 |
-| Open | 831 | 521 | 49 | 72 / 412 / 1,404 |
+| General | 978 | 898 | 814 | 436 / 1,824 / 4,209 |
+| Pulse | 982 | 887 | 698 | 397 / 1,620 / 4,287 |
+| Swarm | 919 | 710 | 643 | 96 / 1,469 / 4,132 |
+| Power | 924 | 767 | 628 | 100 / 1,417 / 3,641 |
+| Solo | 811 | 639 | 359 | 52 / 946 / 3,174 |
+| Open | 903 | 429 | 81 | 124 / 550 / 1,959 |
 
-The 7,000 runs took about 4.2 seconds locally in Release. No shot reached the execution limits. The general policy had 3,798 dry contacts out of 97,785 attempts. The gap between general and open suggests high leverage in purchasing. The final challenge eliminated 210 of the 603 surviving solo bots. Recheck whether players can diversify in the final shop without abandoning a successful single-output machine.
+With `.\Play.cmd lab decks 1000 1`, General won 814, Links won 898 with 4,100 pairs in 15,505 shots, and Draft won 817 with 8,495 pairs in 16,299 shots. The draft bot reserves its second purchase for a compatible cell when affordable. Mixed traits still cost 3 energy without Coupler. This lets Charged cover the link exactly.
 
-The general policy explicitly skips Bus, Rectifier, Tap and Fuse, so zero use there is a policy artifact. The open policy used all 16 parts. Bus saw 537 hits, Delay 684 and Fuse 830, compared with 16,259 for starter Gain. Counts are confounded by availability, lifespan and survival. Investigate Bus discovery before increasing its numbers.
-
-Run `.\Play.cmd lab sweep 100000 1` to reproduce a separate stress sample of fully populated machines with randomized routing, energy, challenge, traits and prints. The sample took approximately 0.67 seconds locally. Median output was 142 and p99 was 4,596. The largest result was 207,380 at zero-based board 44,473. Its negative input, Rectifier, Turbines, Echo and Fuse warrant specific balance work. These boards need not be attainable in one run. 24,619 had a bypass, the longest trace had 212 events, and no score-sum, energy, hit-count or output-count invariant failed. No random case reached the cap. Targeted tests do force it. No unbounded energy loop was observed. Energy resets each firing except for bounded Flywheel carry.
-
-## Deckbuilding iteration
-
-The initial hand let the highest printed number tie or win in 954 of 1,000 openings. Link two matching cells to trade hand size for a combined input. A three-way draft with optional replacement makes matching values and building around a trait deliberate choices. The input audit also checks a linked shot, sorted draw pile and shop replacement on seed 9. The old seed 27 victory still works.
-
-`.\Play.cmd lab hands 1000 1` evaluates all legal ordered pairs and single inputs on the starting board. At least one link was available in 581 hands. In 405 hands a link beat the best single. Mean best opening output increased from 36.70 to 41.71. These comparisons ignore future hand value and cash.
-
-`.\Play.cmd lab decks 1000 1` repeats the original general policy alongside two variants on the same seeds. All three optimize the layout for a single cell first. Links then tests whether a pair strictly improves the immediate shot. Draft also reserves the second shopping decision for a cell when affordable, favoring compatible partners and replacing poorly connected Plain cells.
-
-| Policy | Wins | Linked shots | Median peak |
-| --- | ---: | ---: | ---: |
-| General, singles | 806 | 0 of 16,466 | 1,096 |
-| Links | 875 | 3,825 of 15,831 | 1,360 |
-| Draft and links | 819 | 8,386 of 16,759 | 1,011 |
-
-Free links produced 956 wins for Links. Removing the replacement draw reduced that to 950 and penalized Draft more. Charging 2 energy for mixed traits produced 925. Charging 3 gives a reason to specialize and lets Charged cover the cost exactly. Draft now plays a pair about half the time, but investing in parts first still wins more often. These bots are greedy and do not model planning for a future round or redraw.
+`.\Play.cmd lab sweep 100000 1` tested full boards with randomized parts, routing, plans, energy, cores, linked inputs and boss conditions. These arbitrary machines can exceed what a legal run could acquire. Median output was 192, p99 was 6,966 and the maximum was 311,044 on board 75,734, which had six Fuses. There were 34,046 boards with a bypass, a longest trace of 214 events, no invariant failures and no limits reached. Dedicated tests deliberately saturate the safety limits. This sweep took about 0.66 seconds locally.
 
 ## Prioritized backlog
 
-| Priority | Next work | What to check |
+| Priority | Next work | What to observe |
 | --- | --- | --- |
-| P0 | Observe new players without coaching and listen to the mix on actual speakers and headphones | Can they explain the quota, Focus, a dry hit and an OUT switch by the first shop? Can they distinguish a split from a multiplier without looking? |
-| P0 | Exercise longer sessions and save recovery on several Windows display scales | Check lost focus during drag, sound overlap, controller-free keyboard access, small text, corrupted saves, high DPI and unusual aspect ratios. |
-| P1 | Compare specialist strategies using bots that plan ahead, edit the deck and track ownership | Measure offers, purchases, usage per owned round and win-rate sensitivity. Investigate Limiter, Jitter fishing, Fuse bursts and Dynamo chains. |
-| P1 | Improve convergence discovery and trace filtering | Try a Bus order, a compact per-socket breakdown and a toggle to hide travel events. Verify players can reconstruct a large score. |
-| P1 | Persist preferences, add volume and reduced motion, remap keys and improve non-mouse editing | Verify independent operation without dragging, and improve screen reader access to custom-drawn controls. |
-| P2 | Prepare a Windows export preset and repeatable distribution build | Validate a package on a clean PC, then test Linux and macOS typography and input. |
-| P2 | Explore rotating objectives and a tightly bounded delay loop | Keep only if it changes decisions and remains readable within the current signal budget. Defer metaprogression and longer campaigns until then. |
+| P0 | Watch first-time players build and route without coaching | Can they predict the speed reward, a dry hit, an OUT switch, a closed branch and a boss response? Do they spot unused credits? |
+| P0 | Listen to the mix on speakers and headphones and exercise longer sessions on Windows | Check repeated hits, sound overlap, focus loss while dragging, save recovery and different DPI settings. |
+| P1 | Compare delayed thinning with immediate cuts and measure each core on matched routes | Separate Foundry effects from Crossover. Investigate early Overload losses, late solo losses and repeated Jitter preview fishing. |
+| P1 | Improve trace filtering and convergence discovery | Try a Bus order, per-socket subtotals and hiding travel events. Check whether players can reconstruct large scores. |
+| P1 | Save preferences, add volume, reduced motion, remapping and keyboard construction | Verify operation without dragging and improve access to the custom-drawn controls. |
+| P2 | Prepare Windows export and a clean-machine test | Verify the distribution and check Linux and macOS typography and inputs. |
+| P2 | Try alternate boss lineups and additional station types | Keep variants that encourage new choices within the existing run length. |
 
-Known prototype limits include a single save slot, no persistent shot history or undo across reload, session-only sound and speed preferences, an immediate $1 spare sale, a fixed two-track board, system-font dependency and mouse-oriented construction. The project runs from source. No packaged executable or cross-platform certification is included.
+Known limits include one local save, transient shot history and undo, session-only speed and sound settings, instant spare sales, a fixed two-track board, system fonts and mouse-oriented construction. The project runs from source. There is no packaged executable or cross-platform certification.

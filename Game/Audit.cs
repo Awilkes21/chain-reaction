@@ -38,6 +38,13 @@ public partial class Machine
         {
             await Frame();
             await Snap("bay");
+            KeyPress(Key.G);
+            await Frame();
+            Tap(1476, 414);
+            KeyPress(Key.Enter);
+            if (sheet != Sheet.Grid || stationId != 25 || S.Index != 0 || S.Used != 0) throw new Exception("Inspect future boss");
+            KeyPress(Key.G);
+            await Frame();
             Tap(911, 666);
             Tap(856, 280);
             if (Rack.Board[8]?.Kind != Part.Fork) throw new Exception("Placement");
@@ -65,9 +72,35 @@ public partial class Machine
             Tap(912, 426);
             if (S.Plans.Count != 1) throw new Exception("Purchase");
             KeyPress(Key.Enter);
-            if (S.Index != 1 || S.Used != 0) throw new Exception("Next");
+            if (sheet != Sheet.Grid) throw new Exception("Expected dispatch");
+            await Snap("grid");
+            KeyPress(Key.Down);
+            if (stationId != game.NextSites.ElementAt(1).Id) throw new Exception("Grid arrows");
+            KeyPress(Key.Key3);
+            if (stationId != game.NextSites.Last().Id) throw new Exception("Grid number keys");
+            Tap(462, 414);
+            await Frame();
+            Tap(1337, 670);
+            if (S.Index != 0 || sheet != Sheet.Grid) throw new Exception("Locked boss");
+            KeyPress(Key.Escape);
+            KeyPress(Key.G);
+            await Frame();
+            var cut = game.NextSites.Single(s => s.Site == Site.Reclaimer);
+            Tap(293, 300 + 114 * cut.Lane);
+            await Frame();
+            Tap(1337, 670);
+            if (game.Current != cut || S.Used != 0 || sheet != Sheet.None) throw new Exception("Next");
             await Snap("second");
-            while (game.Playing || game.Shopping)
+            while (game.Playing && S.Used < 3) KeyPress(Key.Space);
+            if (!game.Shopping) throw new Exception("Lost before Reclaimer");
+            if (S.Credits != 2) throw new Exception("Reclaimer payout");
+            await Snap("reclaim");
+            int cash = S.Cash;
+            Tap(476, 660);
+            await Frame();
+            Tap(108, 660);
+            if (S.Credits != 0 || S.Cash != cash || S.Cells.Count != 9) throw new Exception("Free services");
+            for (int step = 0; step < 50 && (game.Playing || game.Shopping); step++)
             {
                 if (game.Shopping) KeyPress(Key.Enter);
                 else KeyPress(Key.Space);
@@ -104,13 +137,29 @@ public partial class Machine
                     case 2: Move(13, 2); break;
                     case 3: Move(2, 13); break;
                     case 6: Move(0, 2); Move(12, 0); break;
-                    case 8: Move(12, 10); break;
+                    case 8:
+                        Move(12, 10);
+                        Act(Cmd.Jack, 4);
+                        Move(6, 7);
+                        Act(Cmd.Jack, 7);
+                        break;
                 }
                 while (game.Playing)
                 {
                     int index = Enumerable.Range(0, S.Hand.Count).MaxBy(i => game.Preview(i).Score);
+                    int? mate = null;
+                    long score = game.Preview(index).Score;
+                    if (round >= 7)
+                        for (int i = 0; i < S.Hand.Count; i++)
+                            for (int j = 0; j < S.Hand.Count; j++)
+                                if (game.CanLink(i, j) && game.Preview(i, partner: j).Score > score)
+                                    (index, mate, score) = (i, j, game.Preview(i, partner: j).Score);
                     Act(Cmd.Pick, index);
+                    if (mate is int link) Act(Cmd.Link, link);
                     if (S.Index == 8 && S.Used == 0) await Snap("complex");
+                    if (S.Index == 5 && S.Used == 1) await Snap("ratchet");
+                    if (round == 1 && S.Used == 1) await Snap("speed");
+                    if (round == 8 && S.Used > 0 && game.BypassLimiter(mate.HasValue)) await Snap("bypass");
                     KeyPress(Key.Enter);
                 }
                 if (S.Phase == Phase.Lost) throw new Exception($"Lost on {round + 1}");
@@ -118,6 +167,9 @@ public partial class Machine
                 Act(Cmd.Buy, purchases[round]);
                 if (round == 5) Act(Cmd.Buy, 4);
                 if (round == 6) Act(Cmd.Buy, 0);
+                Act(Cmd.Grid);
+                if (round == 2) await Snap("cores");
+                if (round == 3) await Snap("branches");
                 Act(Cmd.Next);
             }
             if (S.Phase != Phase.Won) throw new Exception("Victory");
@@ -161,7 +213,7 @@ public partial class Machine
             Tap(1050, 715);
             if (sheet != Sheet.None || S.Stock[5] != null || S.Cash != balance - 3 || S.Cells.Count != 10 ||
                 S.Cells[1] != take) throw new Exception("Draft replacement");
-            GD.Print($"Audit passed. {win} Links and draft verified on seed {S.Seed}.");
+            GD.Print($"Audit passed. {win} Grid, Reclaimer and both endings verified. Links and draft verified on seed {S.Seed}.");
             await ToSignal(GetTree().CreateTimer(1.1), SceneTreeTimer.SignalName.Timeout);
             GetTree().Quit();
         }

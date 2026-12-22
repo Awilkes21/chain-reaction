@@ -1,11 +1,13 @@
 namespace Circuit;
 
-public enum ActionKind { Input, Link, Travel, Hit, Merge, Bypass, Copy, Burn, Blueprint, Limit, Output, Focus, Bonus }
+public enum ActionKind { Input, Link, Travel, Hit, Merge, Bypass, Copy, Burn, Blueprint, Limit, Output, Focus, Bonus, Core, Boss }
 public readonly record struct PulseEvent(ActionKind Kind, int Slot, long Before, long After, int Energy,
-    int From = -1, Part? Part = null, Plan? Plan = null, long Points = 0, int Generation = 0, Cell? Cell = null);
+    int From = -1, Part? Part = null, Plan? Plan = null, long Points = 0, int Generation = 0, Cell? Cell = null,
+    Core Module = Core.None, TestLoad Boss = TestLoad.Normal);
 
 public sealed record Shot(Chip?[] Board, Cell Cell, int Track = 0, int Energy = 7,
-    uint Seed = 0, Plan[]? Plans = null, TestLoad Load = TestLoad.Normal, Cell? Partner = null);
+    uint Seed = 0, Plan[]? Plans = null, TestLoad Load = TestLoad.Normal, Cell? Partner = null,
+    Core Cores = Core.None, int DeckSize = 10, int? HotSlot = null, bool BypassLimiter = false);
 
 public sealed record Result(Chip?[] Board, List<PulseEvent> Events, long Score, int Energy,
     int Cash, int Hits, int Outputs, int Bypasses, bool Limited);
@@ -25,22 +27,27 @@ public static class Engine
         var plans = shot.Plans ?? [];
         if (shot.Board.Length != Slots || shot.Board.Any(c => !Valid(c)) ||
             shot.Track is < 0 or > 1 || shot.Energy is < 0 or > MaxEnergy ||
+            shot.HotSlot is < 0 or >= Slots || shot.DeckSize is < Circuit.Run.HandSize or > Shop.MaxDeck ||
+            ((int)shot.Cores & ~63) != 0 ||
             !Enum.IsDefined(shot.Load) || !Enum.IsDefined(shot.Cell.Trait) ||
             shot.Partner is Cell other && (!Enum.IsDefined(other.Trait) || !shot.Cell.LinksWith(other)) ||
             plans.Distinct().Count() != plans.Length || plans.Any(p => !Catalog.Prints.ContainsKey(p)))
             throw new ArgumentException("Invalid machine, cell, load, energy or blueprints.");
 
+        bool Installed(Core c) => (shot.Cores & c) != 0;
         bool Has(Plan plan) => plans.Contains(plan);
         var rack = (Chip?[])shot.Board.Clone();
         var log = new List<PulseEvent>(48);
         var cell = shot.Cell;
         var feed = new Feed(cell, shot.Partner);
         int energy = Math.Min(MaxEnergy, shot.Energy + 3 * feed.Count(Trait.Charged));
-        if (energy < feed.LinkCost) throw new ArgumentException("Insufficient starting energy to link.");
+        int linkCost = Installed(Core.Coupler) ? 0 : feed.LinkCost;
+        if (energy < linkCost) throw new ArgumentException("Insufficient starting energy to link.");
         int cash = 2 * feed.Count(Trait.Gold);
         int hits = 0, bypass = 0, outputs = 0, positive = 0, tracks = 0, created = 1;
         bool limited = false, tripped = false, aftershock = false, echoed = false;
         long score = 0;
+        bool flyback = Installed(Core.Flyback);
 
         void MarkLimit(int slot, long before, long after)
         {
@@ -56,13 +63,24 @@ public static class Engine
         void Print(Plan plan, int slot, long before, long after) =>
             log.Add(new(ActionKind.Blueprint, slot, before, after, energy, Plan: plan));
 
+        void Trigger(Core module, int slot, long before, long after) =>
+            log.Add(new(ActionKind.Core, slot, before, after, energy, Module: module));
+        void Boss(int slot, long before, long after) =>
+            log.Add(new(ActionKind.Boss, slot, before, after, energy, Boss: shot.Load));
+
         List<Arrival>[] queue = [[], []];
         long lead = Bound(cell.Value, -1);
         var input = new Signal(shot.Partner == null ? lead : Bound(feed.Value, -1), cell.Trait, SecondTrait: shot.Partner?.Trait);
+        int thin = shot.Partner == null && Installed(Core.ThinFilm) ? Math.Clamp(10 - shot.DeckSize, 0, 4) : 0;
+        int baseEnergy = energy;
+        energy = Math.Min(MaxEnergy, energy + thin);
         log.Add(new(ActionKind.Input, shot.Track - 2, cell.Value, lead, energy, Cell: cell));
+        if (thin > 0) Trigger(Core.ThinFilm, shot.Track - 2, baseEnergy, energy);
+        if (shot.Load == TestLoad.Limiter && shot.BypassLimiter) Boss(shot.Track - 2, 70, 0);
         if (shot.Partner is Cell partner)
         {
-            energy -= feed.LinkCost;
+            if (linkCost != feed.LinkCost) Trigger(Core.Coupler, shot.Track - 2, feed.LinkCost, linkCost);
+            energy -= linkCost;
             log.Add(new(ActionKind.Link, shot.Track - 2, lead, input.Value, energy, Cell: partner));
         }
         queue[shot.Track].Add(new(input, shot.Track - 2));
@@ -70,6 +88,14 @@ public static class Engine
         {
             queue[1 - shot.Track].Add(new(input.Copy(), -1 - shot.Track));
             created++;
+        }
+
+        if (Installed(Core.Mirror) && feed.Count(Trait.Inverse) > 0)
+        {
+            var reflected = input.Copy() with { Value = Bound(2 * Math.Abs(input.Value), -1 - shot.Track) };
+            queue[1 - shot.Track].Add(new(reflected, -1 - shot.Track));
+            created++;
+            Trigger(Core.Mirror, -1 - shot.Track, input.Value, reflected.Value);
         }
 
         // Only the next column can receive work. Free hits never reschedule themselves.
@@ -96,7 +122,12 @@ public static class Engine
                             points = -v * 2;
                             Print(Plan.Polarity, slot, v, points);
                         }
-                        if (shot.Load == TestLoad.Limiter && points > 70) points = 70 + (points - 70) / 2;
+                        if (shot.Load == TestLoad.Limiter && !shot.BypassLimiter && points > 70)
+                        {
+                            var reduced = 70 + (points - 70) / 2;
+                            Boss(slot, points, reduced);
+                            points = reduced;
+                        }
                         if (points > 0) { positive++; tracks |= 1 << lane; }
                         outputs++;
                         score += points;
@@ -116,6 +147,18 @@ public static class Engine
                         var spec = Catalog.Parts[chip.Kind];
                         bool retrofit = Has(Plan.Legacy);
                         int price = Catalog.Cost(chip.Kind, retrofit) + (local > 0 && shot.Load == TestLoad.Friction ? 1 : 0);
+                        if (shot.Load == TestLoad.Friction && slot == shot.HotSlot && i == 0)
+                        {
+                            Boss(slot, price, price + 2);
+                            price += 2;
+                        }
+                        if (energy < price && flyback && hits < MaxHits)
+                        {
+                            flyback = false;
+                            int beforeSupply = energy;
+                            energy = price;
+                            Trigger(Core.Flyback, slot, beforeSupply, energy);
+                        }
                         if (energy < price || hits >= MaxHits)
                         {
                             if (hits >= MaxHits && !limited) MarkLimit(slot, hits, hits);
@@ -144,6 +187,11 @@ public static class Engine
                                 energy = Math.Min(MaxEnergy, energy + fx.Supply);
                                 long v = fx.Value;
                                 if (price > 0 && pass == 0) v += s.LiveBonus;
+                                if (Installed(Core.WarmStart) && chip.Hits > local)
+                                {
+                                    Trigger(Core.WarmStart, slot, v, v + 3);
+                                    v += 3;
+                                }
                                 if (retrofit && chip.Kind == Part.Bias)
                                 {
                                     int extra = Catalog.BiasValue(plans.Length) - Catalog.BiasValue(0);
@@ -159,6 +207,12 @@ public static class Engine
                                 {
                                     energy = Math.Min(MaxEnergy, energy + 1);
                                     Print(Plan.Return, slot, energy - 1, energy);
+                                }
+                                if (Installed(Core.Crossover) && chip.Cross && pass == 0 && s.Generation == 0)
+                                {
+                                    Trigger(Core.Crossover, slot, v, v + 5);
+                                    v += 5;
+                                    s = s.Copy();
                                 }
                                 hits++;
                                 local++;

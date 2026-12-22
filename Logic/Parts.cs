@@ -115,11 +115,19 @@ public static class Catalog
         _ => "A standard signal."
     };
 
+    public static string Title(this TestLoad load) => load switch
+    {
+        TestLoad.Sag => "Brownout",
+        TestLoad.Friction => "Ratchet",
+        TestLoad.Limiter => "Governor",
+        _ => "Standard"
+    };
+
     public static string Describe(this TestLoad load) => load switch
     {
-        TestLoad.Sag => "Two less energy per shot.",
-        TestLoad.Friction => "Repeat hits on the same part this shot cost 1 extra.",
-        TestLoad.Limiter => "Only half the value above 70 scores on each pulse.",
+        TestLoad.Sag => "Start 2 energy short. Finish at zero energy to restore full power for the next shot.",
+        TestLoad.Friction => "Repeat hits cost 1 extra. The first working socket costs 2 more on its first hit next shot. Move the part to dodge.",
+        TestLoad.Limiter => "Each pulse scores half its excess above 70. Switch between a single and a linked shot to bypass the limit for that shot.",
         _ => "Standard load."
     };
 }

@@ -9,12 +9,12 @@ namespace Works;
 
 public partial class Machine : Node2D
 {
-    enum Sheet { None, Guide, Book, Trace, Restart, Draft }
+    enum Sheet { None, Guide, Book, Trace, Restart, Draft, Grid }
     enum Cmd
     {
         None, Info, Help, Close, Book, Trace, Last, Restart, New, Retry, Seeded, Speed, Sound,
         Pick, Slot, Jack, Inlet, Undo, Fire, Redraw, Next, Buy, Reroll, Service, Deck,
-        Sell, Peek, Page, Skip, Link, Draft, Offer, Add, Replace, Pile
+        Sell, Peek, Page, Skip, Link, Draft, Offer, Add, Replace, Pile, Grid, Station
     }
 
     readonly record struct Target(Rect2 Box, Cmd Action, int Id, string Tip);
@@ -23,7 +23,9 @@ public partial class Machine : Node2D
     Target pressed;
     bool dragging, peek, audit;
     int? partner;
-    int draftIndex;
+    int draftIndex, stationId;
+    int? previousHot;
+    string previousRule = "";
     bool showPile;
     int selected, held = -1, deckIndex, speed, page, dropped = -1;
     float time, hoverTime, noticeTime, placedAt;
@@ -98,6 +100,8 @@ public partial class Machine : Node2D
         dragging = false;
         pressed = default;
         firedIndex = selected;
+        previousHot = S.HotSlot;
+        previousRule = game.BossStatus(partner.HasValue);
         last = game.Fire(selected, partner);
         Save();
         held = -1;
@@ -267,6 +271,29 @@ public partial class Machine : Node2D
         }
         if (sheet != Sheet.None)
         {
+            if (sheet == Sheet.Grid)
+            {
+                if (key == Key.G) sheet = Sheet.None;
+                else if (key == Key.Tab) Act(Cmd.Book);
+                else if (key == Key.F1) Act(Cmd.Help);
+                else if (key == Key.L) Act(Cmd.Last);
+                else if (key == Key.M) Act(Cmd.Sound);
+                else if (key == Key.S) Act(Cmd.Speed);
+                else if (key == Key.Enter && game.Shopping) Act(Cmd.Next);
+                else if (game.Shopping && key is Key.Up or Key.Down or >= Key.Key1 and <= Key.Key3)
+                {
+                    var choices = game.NextSites.ToArray();
+                    int at = Array.FindIndex(choices, n => n.Id == stationId);
+                    int index = key switch
+                    {
+                        Key.Up => at <= 0 ? choices.Length - 1 : at - 1,
+                        Key.Down => (at + 1) % choices.Length,
+                        _ => (int)(key - Key.Key1)
+                    };
+                    if (index < choices.Length) Act(Cmd.Station, choices[index].Id);
+                }
+                return;
+            }
             if (sheet == Sheet.Restart)
             {
                 if (key is >= Key.Key0 and <= Key.Key9 && seedEntry.Length < 8) seedEntry += (int)(key - Key.Key0);
@@ -278,12 +305,13 @@ public partial class Machine : Node2D
             if (key is Key.F1 or Key.Enter) sheet = Sheet.None;
             return;
         }
+        if (key == Key.G) Act(Cmd.Grid);
         if (key == Key.F1) Act(Cmd.Help);
         if (key == Key.M) Act(Cmd.Sound);
         if (key == Key.S) Act(Cmd.Speed);
         if (key == Key.L) Act(Cmd.Last);
         if (key == Key.Tab) Act(Cmd.Book);
-        if (game.Shopping && key == Key.Enter) { Act(peek ? Cmd.Peek : Cmd.Next); return; }
+        if (game.Shopping && key == Key.Enter) { Act(peek ? Cmd.Peek : Cmd.Grid); return; }
         if (S.Phase is Phase.Lost or Phase.Won && key == Key.Enter) { Act(Cmd.New); return; }
         if (game.Playing)
         {
@@ -409,9 +437,27 @@ public partial class Machine : Node2D
                 Change(game.ServiceCell((Service)id, deckIndex), Tone.Cash);
                 deckIndex = Math.Min(deckIndex, S.Cells.Count - 1);
                 return;
-            case Cmd.Next when game.Shopping:
-                if (game.Next()) { peek = false; finishedAt = -10; ResetHand(); Save(); }
+            case Cmd.Grid:
+                held = -1;
+                dragging = false;
+                pressed = default;
+                stationId = (game.Shopping ? game.Grid.DefaultExit(game.Current) : game.Current).Id;
+                sheet = Sheet.Grid;
                 break;
+            case Cmd.Station when sheet == Sheet.Grid: stationId = id; break;
+            case Cmd.Next when game.Shopping && sheet == Sheet.Grid:
+                if (game.Grid.Find(stationId) is not Station site || !PowerGrid.Connects(game.Current, site))
+                { Notify("Select a station on a lit trace."); return; }
+                if (game.Next(site.Lane))
+                {
+                    peek = false;
+                    sheet = Sheet.None;
+                    finishedAt = -10;
+                    ResetHand();
+                    Save();
+                    synth.Play(site.Site == Site.Boss ? Tone.Burn : Tone.Switch);
+                }
+                return;
             default: return;
         }
         synth.Play(Tone.Click);

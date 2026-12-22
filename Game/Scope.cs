@@ -14,6 +14,13 @@ public partial class Machine
         string title = trial != null ? "TEST FIT" : playingBack ? "FIRING" : peek ? "ROUND CLEAR" : "SHOT PREVIEW";
         Text(1227, 164, title, 22, Milk, 232);
         Lamp(1548, 177, r?.Bypasses > 0 ? Red : Lime);
+        if (!playingBack && game.Playing && r != null && S.Points + r.Score >= game.Round.Quota)
+        {
+            int speedCash = Run.Shots - S.Used - 1;
+            Box(1409, 161, 120, 31, Lime);
+            Mid(1412, 166, 114, speedCash > 0 ? $"SPEED +${speedCash}" : "CLEAR", 17, Ink, mono);
+            Register(new(1409, 161, 120, 31), Cmd.Info, tip: "This shot meets the quota. Each unused shot pays an extra $1 on top of orders and contracts.");
+        }
         Bevel(new(1225, 203, 340, 166), new("121915"), true, 4);
         for (int i = 0; i < 19; i++)
             Box(1236 + i * 17.6f, 213, 1, 143, Alpha(Lime, .09f));
@@ -73,6 +80,7 @@ public partial class Machine
         string note = r?.Limited == true ? "Safety limit reached. Inspect the log." :
             r?.Bypasses > 0 ? "Dry parts pass through unchanged." :
             peek ? "Round complete." : playingBack ? "Running left to right" :
+            partner != null && (game.Cores & Core.Coupler) != 0 ? "Coupler   /   Free link, refill both if able" :
             partner is int otherIndex ? (new Feed(S.Hand[selected], S.Hand[otherIndex]).LinkCost > 0 ?
                 "Mixed link   −3E   /   Spend two, draw one" : "Free link   /   Spend two, draw one") :
             r?.Events.Any(e => e.Kind == ActionKind.Focus) == true && S.Hand[selected].Trait == Trait.Plain

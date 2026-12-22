@@ -20,14 +20,26 @@ public class ShiftTests
                 case 2: Assert.True(g.Swap(13, 2)); break;
                 case 3: Assert.True(g.Swap(2, 13)); break;
                 case 6: Assert.True(g.Swap(0, 2)); Assert.True(g.Swap(12, 0)); break;
-                case 8: Assert.True(g.Swap(12, 10)); break;
+                case 8:
+                    Assert.True(g.Swap(12, 10));
+                    Assert.True(g.Toggle(4));
+                    Assert.True(g.Swap(6, 7));
+                    Assert.True(g.Toggle(7));
+                    break;
             }
             while (g.Playing)
             {
                 int i = Enumerable.Range(0, g.S.Hand.Count).MaxBy(i => g.Preview(i).Score);
-                var before = g.Preview(i);
+                int? partner = null;
+                long score = g.Preview(i).Score;
+                if (round >= 7)
+                    for (int a = 0; a < g.S.Hand.Count; a++)
+                        for (int b = 0; b < g.S.Hand.Count; b++)
+                            if (g.CanLink(a, b) && g.Preview(a, partner: b).Score > score)
+                                (i, partner, score) = (a, b, g.Preview(a, partner: b).Score);
+                var before = g.Preview(i, partner: partner);
                 g = Saves.Decode(Saves.Encode(g));
-                Assert.Equal(before.Events.ToArray(), g.Fire(i).Events.ToArray());
+                Assert.Equal(before.Events.ToArray(), g.Fire(i, partner).Events.ToArray());
             }
             Assert.True(g.S.Phase != Phase.Lost, $"Lost round {round + 1} at {g.S.Points}");
             if (round < 8)
