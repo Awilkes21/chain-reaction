@@ -2,9 +2,9 @@ using Circuit;
 using System.Diagnostics;
 using static Circuit.Part;
 
-if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes"))
+if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes" or "forks" or "openings"))
 {
-    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft|lean|risk|paired|wired]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]  |  routes [count] [seed]");
+    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft|lean|risk|paired|wired|bench|noFork|oneFork|stack]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]  |  routes [count] [seed]  |  forks [count] [seed]  |  openings");
     return;
 }
 bool traceMode = args[0] == "trace";
@@ -12,7 +12,7 @@ uint start = 1;
 int n = 100;
 if (args.Length > 1 && (traceMode ? !uint.TryParse(args[1], out start) :
     !int.TryParse(args[1], out n) || n is < 1 or > 10_000_000) ||
-    args.Length > 2 && (traceMode ? args[2] is not ("pulse" or "swarm" or "power" or "general" or "fixed" or "solo" or "open" or "links" or "draft" or "lean" or "risk" or "paired" or "wired") :
+    args.Length > 2 && (traceMode ? args[2] is not ("pulse" or "swarm" or "power" or "general" or "fixed" or "solo" or "open" or "links" or "draft" or "lean" or "risk" or "paired" or "wired" or "bench" or "noFork" or "oneFork" or "stack") :
     !uint.TryParse(args[2], out start)))
 {
     Console.Error.WriteLine("Use a count of 1 to 10000000, a uint seed and a listed bot.");
@@ -20,31 +20,45 @@ if (args.Length > 1 && (traceMode ? !uint.TryParse(args[1], out start) :
     return;
 }
 var clock = Stopwatch.StartNew();
-if (args[0] == "hands") Hands(n, start);
+if (args[0] == "openings") Openings();
+else if (args[0] == "hands") Hands(n, start);
 else if (args[0] == "sweep") Sweep(n, start);
 else if (args[0] == "trace") Play(start, args.ElementAtOrDefault(2) ?? "general", true);
 else
 {
-    string[] bots = args[0] == "routes" ? ["links", "lean", "risk", "paired", "wired"] : args[0] == "decks" ? ["general", "links", "draft"] : ["fixed", "general", "pulse", "swarm", "power", "solo", "open"];
+    string[] bots = args[0] switch
+    {
+        "forks" => ["bench", "noFork", "oneFork", "stack"],
+        "routes" => ["links", "lean", "risk", "paired", "wired"],
+        "decks" => ["general", "links", "draft"],
+        _ => ["fixed", "general", "pulse", "swarm", "power", "solo", "open"]
+    };
     foreach (string bot in bots)
     {
         int[] clears = new int[Run.Rounds.Length];
+        int[] singles = new int[clears.Length], orders = new int[clears.Length];
+        long firstCash = 0;
         var scores = new List<long>();
         var parts = Catalog.Parts.Keys.ToDictionary(p => p, _ => 0);
         long speed = 0, risks = 0, cells = 0;
         int bypasses = 0, hits = 0, caps = 0, shots = 0, pairs = 0;
         for (uint i = 0; i < n; i++)
         {
-            var g = Play(start + i, bot, false, r =>
+            var g = Play(start + i, bot, false, (run, r) =>
             {
+                if (run.Shopping || run.S.Phase == Phase.Won)
+                {
+                    if (run.S.Index == 0) firstCash += run.S.Cash;
+                    if (run.S.Used == 1) singles[run.S.Index]++;
+                    if (run.S.Filled) orders[run.S.Index]++;
+                }
                 hits += r.Hits;
                 bypasses += r.Bypasses;
                 if (r.Limited) caps++;
                 foreach (var e in r.Events)
                     if (e.Kind == ActionKind.Hit) parts[e.Part!.Value]++;
             });
-            int rounds = g.S.Index + (g.S.Phase == Phase.Won ? 1 : 0);
-            speed += Run.Shots * rounds - (g.S.Fired - (g.S.Phase == Phase.Lost ? g.S.Used : 0));
+            speed += g.SpeedEarnings;
             risks += g.S.Path.Select((lane, i) => g.Grid.At(i, lane)!.Site).Count(s => s == Site.Overload);
             cells += g.S.Cells.Count;
             shots += g.S.Fired;
@@ -54,11 +68,80 @@ else
         }
         scores.Sort();
         Console.WriteLine($"{bot,-8} cumulative clears [{string.Join(", ", clears)}] of {n}. Peak shot p10/50/90 {scores[n / 10]}/{scores[n / 2]}/{scores[n * 9 / 10]}. Dry {bypasses}/{hits + bypasses}. Caps {caps}. Linked shots {pairs}/{shots}");
-        if (args[0] == "routes") Console.WriteLine($"  Per run    speed cash {speed / (double)n:0.00}    contracts attempted {risks / (double)n:0.00}    final deck {cells / (double)n:0.00}");
+        if (args[0] == "forks") Console.WriteLine($"  First shop ${firstCash / (double)n:0.00} per run. One-shot clears [{string.Join(", ", singles)}]. Orders [{string.Join(", ", orders)}].");
+        else if (args[0] == "routes") Console.WriteLine($"  Per run    speed cash {speed / (double)n:0.00}    contracts attempted {risks / (double)n:0.00}    final deck {cells / (double)n:0.00}");
         else Console.WriteLine("  Paid/free hits  " + string.Join(" ", parts.OrderByDescending(kv => kv.Value).Select(k => $"{k.Key}={k.Value}")));
     }
 }
 Console.WriteLine($"Elapsed {clock.Elapsed.TotalSeconds:0.00}s");
+
+// Compute the optimum for each legal feed once. All five-cell subsets then
+// share those results. An unused or unpowered Fork counts as no split.
+static void Openings()
+{
+    var deck = Deck.Starter();
+    var layout = Layout.Starter();
+    var parts = layout.Board.Concat(layout.Bench).OfType<Chip>().ToArray();
+    var board = new Chip?[Engine.Slots];
+    List<(int Mask, Cell Lead, Cell? Partner)> feeds = [];
+    for (int i = 0; i < deck.Count; i++)
+    {
+        feeds.Add((1 << i, deck[i], null));
+        for (int j = 0; j < deck.Count; j++)
+            if (i != j && deck[i].LinksWith(deck[j]))
+                feeds.Add(((1 << i) | (1 << j), deck[i], deck[j]));
+    }
+    long[,] best = new long[feeds.Count, 2];
+    int layouts = 0;
+    void Place(int index, int columns)
+    {
+        if (index < parts.Length)
+        {
+            Place(index + 1, columns); // Leave this chip on the bench.
+            var chip = parts[index];
+            for (int slot = 0; slot < Math.Min(Engine.Slots, parts.Length * 2); slot++)
+            {
+                if (board[slot] != null) continue;
+                int occupied = columns | (1 << (slot / 2));
+                board[slot] = chip;
+                Place(index + 1, occupied);
+                if (chip.Kind != Fork)
+                {
+                    board[slot] = chip with { Cross = true };
+                    Place(index + 1, occupied);
+                }
+                board[slot] = null;
+            }
+            return;
+        }
+        // Compress empty columns. Moving every later socket left preserves arrival order.
+        if ((columns & (columns + 1)) != 0) return;
+        layouts++;
+        for (int i = 0; i < feeds.Count; i++)
+            for (int lane = 0; lane < 2; lane++)
+            {
+                var (_, lead, partner) = feeds[i];
+                var shot = Engine.Run(new(board, lead, Track: lane, Partner: partner));
+                int split = shot.Events.Any(e => e.Kind == ActionKind.Hit && e.Part == Fork) ? 1 : 0;
+                best[i, split] = Math.Max(best[i, split], shot.Score);
+            }
+    }
+    Place(0, 0);
+    int hands = 0, splitWins = 0, otherWins = 0, splitClears = 0, otherClears = 0;
+    for (int mask = 0; mask < (1 << deck.Count); mask++)
+    {
+        if (System.Numerics.BitOperations.PopCount((uint)mask) != Run.HandSize) continue;
+        hands++;
+        var legal = Enumerable.Range(0, feeds.Count).Where(i => (feeds[i].Mask & mask) == feeds[i].Mask);
+        var other = legal.Max(i => best[i, 0]);
+        var split = legal.Max(i => best[i, 1]);
+        if (split > other) splitWins++;
+        if (other > split) otherWins++;
+        if (split >= Run.Rounds[0].Quota) splitClears++;
+        if (other >= Run.Rounds[0].Quota) otherClears++;
+    }
+    Console.WriteLine($"{layouts} layouts, {hands} hands. Fork scores higher {splitWins}, lower {otherWins}, tied {hands - splitWins - otherWins}. One-shot clears with Fork {splitClears}, without {otherClears}.");
+}
 
 static void Hands(int n, uint start)
 {
@@ -99,7 +182,7 @@ static void Sweep(int n, uint seed)
         for (int j = 0; j < board.Length; j++)
         {
             Part p = (Part)d.Pick(Catalog.Parts.Count);
-            board[j] = new(p, p != Fork && d.Pick(3) == 0);
+            board[j] = new(p, p != Fork && d.Pick(3) == 0, JitterId: p == Part.Dice ? j + 1 : 0);
         }
         var plans = Catalog.Prints.Keys.ToArray();
         d.Shuffle(plans);
@@ -131,13 +214,15 @@ static void Sweep(int n, uint seed)
     Console.WriteLine($"{n} boards. Limits {limits}, dry {dry}, longest trace {longest}. Median {scores[n / 2]}, p99 {scores[n * 99 / 100]}, max {max}\n{example}");
 }
 
-static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = null)
+static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure = null)
 {
     var g = new Run(seed);
     var d = new Circuit.Dice(seed + 4096);
     var s = g.S;
-    if (bot != "solo") g.Swap(12, 8);
-    else g.Swap(13, 2);
+    // Fork comparisons start with both spares on the bench and use identical feed search.
+    bool compare = bot is "bench" or "noFork" or "oneFork" or "stack";
+    if (!compare && bot != "solo") g.Swap(12, 8);
+    if (bot == "solo") g.Swap(13, 2);
     while (g.Playing)
     {
         if (bot != "fixed")
@@ -149,7 +234,7 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
             for (int j = 0; j < (s.Used == 0 ? 70 : 20); j++)
             {
                 int a = d.Pick(20);
-                if (best.At(a) == null || bot == "solo" && best.At(a)!.Kind == Fork) continue;
+                if (best.At(a) == null || (bot is "solo" or "noFork") && best.At(a)!.Kind == Fork) continue;
                 var candidate = best.Swap(a, d.Pick(12));
                 if (d.Pick(4) == 0)
                 {
@@ -168,7 +253,7 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
         }
         int index = Enumerable.Range(0, s.Hand.Count).MaxBy(i => g.Preview(i).Score);
         int? partner = null;
-        if (bot is "links" or "draft" or "risk" or "lean" or "paired" or "wired")
+        if (compare || bot is "links" or "draft" or "risk" or "lean" or "paired" or "wired")
         {
             long bestSingle = g.Preview(index).Score;
             long bestScore = bestSingle;
@@ -185,7 +270,7 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
         if (trace && partner is int link) Console.WriteLine($"Link with {s.Hand[link]}");
         if (trace) Console.WriteLine($"\nRound {s.Index + 1} / shot {s.Used + 1}  {s.Hand[index]}   {string.Join(" ", s.Rack.Board.Select(c => c == null ? "." : c.Kind + (c.Cross ? "/" : "")))}");
         var result = g.Fire(index, partner);
-        measure?.Invoke(result);
+        measure?.Invoke(g, result);
         if (trace)
         {
             foreach (var e in result.Events)
@@ -222,6 +307,7 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
                 }
                 int Rank(Offer o) => (bot, o.Part, o.Plan) switch
                 {
+                    ("stack", Fork, _) => 15,
                     ("open", _, _) => 1,
                     ("solo", Fork or Relay or Bus, _) or ("solo", _, Plan.Chorus or Plan.Aftershock or Plan.Tripwire) => 0,
                     ("solo", Gain or Gate or Turbine or Lens or Part.Dice or Dynamo, _) => 12,
@@ -253,7 +339,8 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
                             continue;
                         }
                     }
-                    var id = Enumerable.Range(0, 6).Where(i => s.Stock[i] is Offer item && (Rank(item) > 0 || g.Price(item) == 0) && g.Price(item) <= s.Cash)
+                    var id = Enumerable.Range(0, 6).Where(i => s.Stock[i] is Offer item &&
+                        (item.Part != Fork || bot is not ("oneFork" or "noFork" or "solo")) && (Rank(item) > 0 || g.Price(item) == 0) && g.Price(item) <= s.Cash)
                         .OrderByDescending(i => Rank(s.Stock[i]!) + (g.Price(s.Stock[i]!) == 0 ? 20 : 0)).FirstOrDefault(-1);
                     if (id >= 0 && g.Buy(id)) { if (trace) Console.WriteLine($"Buy {id}"); continue; }
                     if (s.Capacity < 10 && g.ServiceCell(Service.Expand, 0)) continue;

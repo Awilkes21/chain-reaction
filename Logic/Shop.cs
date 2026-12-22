@@ -31,7 +31,7 @@ public static class Shop
         return [first, match, third];
     }
 
-    public static Offer?[] Draw(uint seed, IReadOnlyList<Plan> owned)
+    public static Offer?[] Draw(uint seed, IReadOnlyList<Plan> owned, bool hasFuse = false)
     {
         Dice dice = new(seed);
         var parts = Catalog.Parts.Keys.ToList();
@@ -41,6 +41,10 @@ public static class Shop
         var trait = (Trait)(1 + dice.Pick(5));
         int value = 7 + dice.Pick(5);
         if (trait == Trait.Inverse) value = -value - 3;
+        // Keep Salvage actionable. Change the last part only, without advancing another draw.
+        int fuseIndex = parts.IndexOf(Part.Fuse);
+        if (!hasFuse && plans.Take(2).Contains(Plan.Salvage) && fuseIndex >= 3)
+            (parts[2], parts[fuseIndex]) = (parts[fuseIndex], parts[2]);
         Offer Stock(Part p) => new(Catalog.Parts[p].Price, Part: p);
         return [Stock(parts[0]), Stock(parts[1]), Stock(parts[2]),
             plans.Count > 0 ? new(5, Plan: plans[0]) : Stock(parts[3]),
@@ -63,6 +67,18 @@ public static class Deck
         new Dice(seed).Shuffle(pile);
         return pile;
     }
+
+    public static int ThinBonus(int count) => Math.Clamp(10 - count, 0, 4);
+    public static int Pairs(IReadOnlyList<Cell> cells)
+    {
+        int pairs = 0;
+        for (int i = 0; i < cells.Count; i++)
+            for (int j = 0; j < i; j++) if (cells[i].LinksWith(cells[j])) pairs++;
+        return pairs;
+    }
+
+    public static Cell Boost(Cell cell) => cell with { Value = Math.Sign(cell.Value) * Math.Min(30, Math.Abs(cell.Value) + 3) };
+    public static Cell Charge(Cell cell) => new(Math.Abs(cell.Value), Trait.Charged);
 
     public static int Links(IReadOnlyList<Cell> cells, Cell candidate, int ignore = -1)
     {

@@ -123,7 +123,9 @@ public partial class Machine
         Text(67, 729, effect, 18, tint, 297, mono);
         Wrap(374, 631, 735, focus.Rule, 22, Milk);
         var exits = game.Grid.Exits(focus).Select(s => s.Name);
-        Text(374, 731, focus.Index == 8 ? "Clear this station to win the run." : "Feeds   /   " + string.Join("   •   ", exits), 18, Sky, 726);
+        if (focus.Site == Site.Core) Text(374, 701, CoreFit(focus.Core), 18, Violet, 726);
+        string routeInfo = focus.Index == 8 ? "Final station" : "Feeds   /   " + string.Join("   •   ", exits);
+        Text(374, 731, routeInfo + "     /     Order   " + game.RoundAt(focus).Request, 18, Sky, 726);
         if (game.Shopping)
         {
             Button(1142, 636, 393, 70, "CONNECT   [ENTER]", Cmd.Next,

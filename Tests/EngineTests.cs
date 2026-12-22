@@ -32,11 +32,11 @@ public class EngineTests
         var board = Line(Fork, Bias, Bus, Gain);
         board[3] = new(Relay, Cross: true);
         var r = Engine.Run(new(board, new(5)));
-        Assert.Equal((9 + 15 + 6) * 2 * 3 / 2, r.Score);
+        Assert.Equal((9 + 6 + 6) * 2 * 3 / 2, r.Score);
         Assert.Equal(0, r.Energy);
         Assert.Equal(1, r.Outputs);
         Assert.Equal(new[] { 0, 2, 3, 4, 6 }, r.Events.Where(e => e.Kind == ActionKind.Hit).Select(e => e.Slot));
-        Assert.Contains(r.Events, e => e.Kind == ActionKind.Merge && e.Before == 24 && e.After == 30);
+        Assert.Contains(r.Events, e => e.Kind == ActionKind.Merge && e.Before == 15 && e.After == 21);
         Assert.Equal(0, board[0]!.Hits);
     }
 
@@ -48,7 +48,7 @@ public class EngineTests
         board[4] = new(Bus, true);
         var r = Engine.Run(new(board, new(4), Energy: 2));
         Assert.Equal(2, r.Bypasses);
-        Assert.Equal(8, r.Score);
+        Assert.Equal(4 + 2, r.Score);
         Assert.Equal(2, r.Outputs);
         Assert.All(r.Events.Where(e => e.Kind == ActionKind.Output), e => Assert.Equal(13, e.Slot));
     }
@@ -59,7 +59,7 @@ public class EngineTests
         var board = Line(Fork, Gain, Dynamo, Bias);
         board[3] = new(Gain);
         var r = Engine.Run(new(board, new(3), Energy: 4));
-        Assert.Equal(6 - 2 + 4 + 3, r.Score);
+        Assert.Equal(6 - 2 + 4 + 1, r.Score);
         Assert.Equal(1, r.Bypasses);
         Assert.Equal(2, r.Energy);
     }
@@ -142,7 +142,7 @@ public class EngineTests
         b[3] = new(Tap, true);
         var r = Engine.Run(new(b, new(5), Energy: 6, Load: TestLoad.Friction));
         Assert.Equal(1, r.Bypasses);
-        Assert.Equal(17, r.Score);
+        Assert.Equal(12 + 2, r.Score);
         Assert.Equal(2, r.Energy);
     }
 

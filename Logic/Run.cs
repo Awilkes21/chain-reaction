@@ -1,30 +1,34 @@
 namespace Circuit;
 
 public enum Phase { Playing, Shopping, Won, Lost }
-public enum Order { Spare, Parallel, Busy, Big, Exact, Dual, Risk }
+public enum Order { Spare, Parallel, Busy, Big, Exact, Dual, Risk, Intake, Mixed }
 
 public sealed record Round(int Quota, Order Order, TestLoad Load = TestLoad.Normal)
 {
     public string Request => Order switch
     {
         Order.Spare => "Keep 3+ energy",
+        Order.Intake => "Both tracks or 44+ with one output",
         Order.Parallel => "Score on both tracks",
         Order.Busy => "Make 6+ hits",
         Order.Big => "Score 100+ on one pulse",
         Order.Exact => "Use all energy",
-        Order.Dual => "Send 4+ pulses out",
+        Order.Dual => "4 outputs or one pulse worth 200+",
+        Order.Mixed => "Link two different traits",
         _ => "Fire an inverse cell"
     };
 
     public bool Filled(Result r, Cell cell) => Order switch
     {
         Order.Spare => r.Energy >= 3,
-        Order.Parallel => r.Events.Where(e => e.Kind == ActionKind.Output && e.Points > 0)
+        Order.Intake when r.Outputs == 1 => r.Score >= 44,
+        Order.Parallel or Order.Intake => r.Events.Where(e => e.Kind == ActionKind.Output && e.Points > 0)
             .Select(e => e.Slot).Distinct().Count() == 2,
         Order.Busy => r.Hits >= 6,
         Order.Big => r.Events.Any(e => e.Kind == ActionKind.Output && e.Points >= 100),
         Order.Exact => r.Energy == 0,
-        Order.Dual => r.Outputs >= 4,
+        Order.Dual => r.Outputs >= 4 || r.Outputs == 1 && r.Events.Any(e => e.Kind == ActionKind.Output && e.Points >= 200),
+        Order.Mixed => r.Events.Any(e => e.Kind == ActionKind.Link && e.Cell is Cell partner && partner.Trait != cell.Trait),
         _ => cell.Trait == Trait.Inverse
     };
 }
@@ -54,7 +58,9 @@ public sealed record Layout(Chip?[] Board, Chip?[] Bench, int Track)
 // Save data contains only settled decisions. Animation and undo are deliberately transient.
 public sealed class State
 {
-    public int Version { get; set; } = 1;
+    public int Version { get; set; } = 2;
+    public bool OriginalOverload { get; set; }
+    public bool Stabilized { get; set; }
     public uint Seed { get; set; }
     public Phase Phase { get; set; }
     public int Index { get; set; }
@@ -78,6 +84,7 @@ public sealed class State
     public int Fired { get; set; }
     public int Linked { get; set; }
     public int TotalHits { get; set; }
+    public int JittersIssued { get; set; }
     public Layout Rack { get; set; } = Layout.Starter();
     public List<Plan> Plans { get; set; } = [];
     public List<Cell> Cells { get; set; } = Deck.Starter();
@@ -91,21 +98,23 @@ public sealed partial class Run
 {
     public static readonly Round[] Rounds =
     [
-        new(65, Order.Parallel), new(120, Order.Spare), new(165, Order.Exact, TestLoad.Sag),
+        new(65, Order.Intake), new(120, Order.Spare), new(165, Order.Exact, TestLoad.Sag),
         new(255, Order.Busy), new(390, Order.Big), new(600, Order.Dual, TestLoad.Friction),
         new(850, Order.Risk), new(1200, Order.Exact), new(1800, Order.Parallel, TestLoad.Limiter)
     ];
 
     public const int Shots = 3, HandSize = 5;
     public State S { get; }
-    public Round Round => Current.Round;
+    public Round Round => RoundAt(Current);
     public int Energy => S.Capacity + S.Carry - (Round.Load == TestLoad.Sag && !S.FullPower ? 2 : 0);
+    public uint ShotSeed => Stream(2, S.Used);
     public int RollCost => 1 + S.Rerolls;
     public bool CanUndo => edits.Count > 0;
     public bool Playing => S.Phase == Phase.Playing;
     public bool Shopping => S.Phase == Phase.Shopping;
     public string Error { get; private set; } = "";
     private readonly Stack<Layout> edits = new();
+    private Shot? clearingShot;
 
     public Run(uint seed)
     {
@@ -117,7 +126,14 @@ public sealed partial class Run
     internal Run(State state)
     {
         S = state;
-        Grid = new(state.Seed, S.Path.Count == 0 ? S.Index + 1 : S.GridStart);
+        bool legacy = S.Version == 1;
+        if (legacy)
+        {
+            // Don't lower an active quota under a player's already accumulated score.
+            S.OriginalOverload = S.Index >= 1;
+            S.Version = 2;
+        }
+        Grid = new(state.Seed, S.Path.Count == 0 ? S.Index + 1 : S.GridStart, S.OriginalOverload);
         if (S.Path.Count == 0)
         {
             // Old saves keep their active quota and gain no retroactive cores or credit.
@@ -129,8 +145,20 @@ public sealed partial class Run
         if (S.Path.Count != S.Index + 1 || !Grid.Valid(S.Path) || S.GridStart < 0 || S.GridStart > S.Path.Count
             || S.Credits < 0 || S.Credits > (Shopping ? MaxCredits : 0)
             || S.HotSlot is < 0 or >= Engine.Slots || (S.HotSlot != null && Round.Load != TestLoad.Friction)
+            || (S.Stabilized && (Round.Load != TestLoad.Limiter || S.Used == 0))
             || (S.FullPower && Round.Load != TestLoad.Sag))
             throw new InvalidDataException("Invalid power grid state.");
+        // Pre-identity saves assign Jitters once, in board then bench order.
+        var jitters = S.Rack.Board.Concat(S.Rack.Bench).OfType<Chip>().Where(c => c.Kind == Part.Dice).ToArray();
+        if (legacy && S.JittersIssued == 0 && jitters.All(c => c.JitterId == 0))
+        {
+            foreach (var row in new[] { S.Rack.Board, S.Rack.Bench })
+                for (int i = 0; i < row.Length; i++)
+                    if (row[i] is { Kind: Part.Dice } chip) row[i] = chip with { JitterId = ++S.JittersIssued };
+        }
+        else if (S.JittersIssued is < 0 or > 10000 || jitters.Any(c => c.JitterId <= 0 || c.JitterId > S.JittersIssued)
+            || jitters.DistinctBy(c => c.JitterId).Count() != jitters.Length)
+            throw new InvalidDataException("Invalid Jitter identities.");
         // A v1 shop saved before drafts existed still has the original offer.
         if (Shopping && S.Draft.Length == 0 && S.Stock[5]?.Cell is Cell cell)
             S.Draft = Shop.Draft(Stream(4, S.Rerolls), cell, S.Cells);
@@ -138,7 +166,7 @@ public sealed partial class Run
 
     private void Restock()
     {
-        S.Stock = Shop.Draw(Stream(3, S.Rerolls), S.Plans);
+        S.Stock = Shop.Draw(Stream(3, S.Rerolls), S.Plans, S.Rack.Board.Concat(S.Rack.Bench).Any(c => c?.Kind == Part.Fuse));
         S.Draft = Shop.Draft(Stream(4, S.Rerolls), S.Stock[5]!.Cell!.Value, S.Cells);
     }
     private bool Fail(string message) { Error = message; return false; }
@@ -147,9 +175,10 @@ public sealed partial class Run
 
     private void Deal()
     {
+        clearingShot = null;
         S.Phase = Phase.Playing;
         S.Filled = S.Vent = false;
-        S.FullPower = S.LastLinked = false;
+        S.FullPower = S.LastLinked = S.Stabilized = false;
         S.HotSlot = null;
         S.Credits = 0;
         S.Used = S.Carry = S.Rerolls = 0;
@@ -224,28 +253,42 @@ public sealed partial class Run
         (uint)lead < S.Hand.Count && (uint)partner < S.Hand.Count &&
         S.Hand[lead].LinksWith(S.Hand[partner]);
 
-    public Result Preview(int i, Layout? layout = null, int? partner = null)
+    private Shot Prepare(int i, Layout? layout, int? partner)
     {
         if (!Playing || i < 0 || i >= S.Hand.Count) throw new InvalidOperationException("No playable cell.");
         if (partner is int j && !CanLink(i, j)) throw new InvalidOperationException("Select two distinct, matching cells.");
         var rack = layout ?? S.Rack;
-        return Engine.Run(new(rack.Board, S.Hand[i], rack.Track, Energy, Stream(2, S.Used),
+        return new(rack.Board, S.Hand[i], rack.Track, Energy, ShotSeed,
             S.Plans.ToArray(), Round.Load, partner is int k ? S.Hand[k] : null,
-            Cores, S.Cells.Count, S.HotSlot, BypassLimiter(partner.HasValue)));
+            Cores, S.Cells.Count, S.HotSlot, BypassLimiter(partner.HasValue));
+    }
+
+    public Result Preview(int i, Layout? layout = null, int? partner = null) => Engine.Run(Prepare(i, layout, partner));
+
+    // Replay the round-winning shot in isolation. Like the visual log, this snapshot
+    // exists only until the next deal and is not reconstructed on a save reload.
+    public Result? PreviewUpgrade(Plan? blueprint = null)
+    {
+        if (!Shopping || clearingShot is not Shot shot) return null;
+        if (blueprint is not Plan plan) return Engine.Run(shot with { Energy = Math.Min(Engine.MaxEnergy, shot.Energy + 1) });
+        if (shot.Plans!.Contains(plan)) return null;
+        return Engine.Run(shot with { Plans = [.. shot.Plans!, plan] });
     }
 
     public Result Fire(int i, int? partner = null)
     {
-        var r = Preview(i, partner: partner);
+        var input = Prepare(i, null, partner);
+        var r = Engine.Run(input);
         edits.Clear();
         S.Rack = S.Rack with { Board = r.Board };
         S.Carry = S.Plans.Contains(Plan.Flywheel) ? Math.Min(4, r.Energy) : 0;
         S.Cash += r.Cash;
-        S.Filled |= Round.Filled(r, S.Hand[i]) || partner is int p && Round.Filled(r, S.Hand[p]);
+        S.Filled |= MeetsOrder(r, i, partner);
         S.Points += r.Score;
         S.Total += r.Score;
         S.Best = Math.Max(S.Best, r.Score);
         S.LastLinked = partner.HasValue;
+        S.Stabilized = Round.Load == TestLoad.Limiter && r.Outputs == 1 && r.Energy >= 5;
         S.FullPower = Round.Load == TestLoad.Sag && r.Energy == 0;
         if (Round.Load == TestLoad.Friction)
             S.HotSlot = r.Events.Where(e => e.Kind == ActionKind.Hit).Select(e => (int?)e.Slot).FirstOrDefault();
@@ -270,7 +313,7 @@ public sealed partial class Run
             S.Credits = MaxCredits;
             S.Cash += S.LastReward;
             S.Phase = S.Index == Rounds.Length - 1 ? Phase.Won : Phase.Shopping;
-            if (Shopping) Restock();
+            if (Shopping) { clearingShot = input; Restock(); }
         }
         else if (S.Used >= Shots) S.Phase = Phase.Lost;
         return r;
@@ -286,7 +329,7 @@ public sealed partial class Run
         {
             var empty = Array.IndexOf(S.Rack.Bench, null);
             if (empty == -1) return Fail("Bench full. Sell a spare first.");
-            S.Rack.Bench[empty] = new(part);
+            S.Rack.Bench[empty] = new(part, JitterId: part == Part.Dice ? ++S.JittersIssued : 0);
         }
         else if (offer.Plan is Plan plan) S.Plans.Add(plan);
         else if (offer.Cell != null) return DraftCell(0);
@@ -348,12 +391,12 @@ public sealed partial class Run
         {
             case Service.Expand when S.Capacity < Shop.MaxCapacity: S.Capacity++; break;
             case Service.Boost when Math.Abs(cell.Value) < 30:
-                S.Cells[i] = cell with { Value = Math.Sign(cell.Value) * Math.Min(30, Math.Abs(cell.Value) + 3) };
+                S.Cells[i] = Deck.Boost(cell);
                 break;
             case Service.Clone when S.Cells.Count < Shop.MaxDeck: S.Cells.Add(cell); break;
             case Service.Trim when S.Cells.Count > HandSize: S.Cells.RemoveAt(i); break;
             case Service.Charge when cell.Trait != Trait.Charged:
-                S.Cells[i] = new(Math.Abs(cell.Value), Trait.Charged); break;
+                S.Cells[i] = Deck.Charge(cell); break;
             default: return Fail("At limit or already charged.");
         }
         S.Cash -= cost;

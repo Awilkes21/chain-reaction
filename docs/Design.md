@@ -4,8 +4,8 @@ A run is a shift making pulse equipment at an electronics works. Build a better 
 
 ## What should make the decisions interesting?
 
-* A two-track patch bay reads left to right. Six beats per shot. Gaps conduct, so even a single part works. Move a part to change its timing. Click an output to switch tracks on the next beat. A fork feeds both, even in the final column. Any socket accepts several arrivals. A bus sums them before processing, other parts fire once per arrival. Order is column, top then bottom, then arrival order. This makes energy starvation predictable. No free-form cycles.
-* Energy refills each firing. A dry part conducts unchanged. A spent fuse is gone. Stateful parts remember their own history through moves in the same round. Memories clear before the next. Preview the exact shot, including risk, with no state change. Build pressure through the opportunity cost of each shot, not hidden dice.
+* A two-track patch bay reads left to right. Six beats per shot. Gaps conduct, so even a single part works. Move a part to change its timing. Click an output to switch tracks on the next beat. Fork keeps full strength straight ahead and sends half across. A powered second branch can beat a single output with Focus. The opening and Ratchet orders reward either approach. Any socket accepts several arrivals. A bus sums them before processing, other parts fire once per arrival. Order is column, top then bottom, then arrival order. This makes energy starvation predictable. No free-form cycles.
+* Energy refills each firing. A dry part conducts unchanged. A spent fuse is gone. Stateful parts remember their own history through moves in the same round. Memories clear before the next. Preview the exact shot, including risk, with no state change. A Jitter shows its multiplier even on the bench and keeps the roll wherever it moves. The choice is where to use it this shot.
 * Start with an audible, working input → bias → gain circuit, a fork and a generator in reserve. A five-cell hand refills from a shuffled deck. Choosing a weak cell now can charge a much larger shot. Try a high current solo path, paired lanes, stored value, sign reversal or overloading expendable parts.
 * One recurring design question is whether there is still something worth changing after building a good circuit. Test changing loads, optional incentives, scarce resources, and transformations that change which cells are useful before adding content.
 
@@ -15,7 +15,9 @@ Each seed wires three sections of an electrical works. The player chooses a serv
 
 A thin deck brings reliable opening hands and fewer redraws. Thin Film gives it another use by powering single shots. Coupler rewards keeping a large reserve of matching cells. Mirror makes a negative input a second positive source. Flyback covers one shortfall, Warm Start rewards repeated activations across shots and Crossover lets a single signal act as a copy. The player builds an identity through these choices and the machine they assemble.
 
-The bosses pressure different decisions. Brownout asks how to spend the last energy unit. Ratchet makes the first active socket expensive on the next shot. Governor rewards saving a pair for a feed switch. Earlier clears compete with taking one more shot to complete an order or fire a Gold cell.
+The bosses pressure different decisions. Brownout asks how to spend the last energy unit. Ratchet makes the first active socket expensive on the next shot. Governor rewards saving a pair for a feed switch or saving five energy on a single output. Earlier clears compete with taking one more shot to complete an order or fire a Gold cell.
+
+Compare new prints and energy capacity with the shot that cleared the last quota. This shows when a purchase would have had a direct effect, including the risk of losing Ground by adding power. The workshop shows the cost of cutting a link partner and the grid shows what the current deck can do with each offered core.
 
 ## Build order
 

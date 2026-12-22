@@ -14,12 +14,15 @@ public partial class Machine
         string title = trial != null ? "TEST FIT" : playingBack ? "FIRING" : peek ? "ROUND CLEAR" : "SHOT PREVIEW";
         Text(1227, 164, title, 22, Milk, 232);
         Lamp(1548, 177, r?.Bypasses > 0 ? Red : Lime);
-        if (!playingBack && game.Playing && r != null && S.Points + r.Score >= game.Round.Quota)
+        var pay = !playingBack && game.Playing && r != null ? game.ForecastPayout(r, selected, partner) : default;
+        if (!playingBack && game.Playing && r != null && pay.Total + r.Cash > 0)
         {
-            int speedCash = Run.Shots - S.Used - 1;
-            Box(1409, 161, 120, 31, Lime);
-            Mid(1412, 166, 114, speedCash > 0 ? $"SPEED +${speedCash}" : "CLEAR", 17, Ink, mono);
-            Register(new(1409, 161, 120, 31), Cmd.Info, tip: "This shot meets the quota. Each unused shot pays an extra $1 on top of orders and contracts.");
+            bool clear = pay.Total > 0;
+            Box(1398, 161, 131, 31, clear ? Lime : Amber);
+            Mid(1401, 166, 125, $"{(clear ? "CLEAR" : "SHOT")} +${pay.Total + r.Cash}", 17, Ink, mono);
+            string tip = $"Shot income ${r.Cash}. ";
+            if (clear) tip += $"Base ${pay.Base}, speed ${pay.Speed}, order ${pay.Order}, contract ${pay.Contract}. Each spare shot pays $1.";
+            Register(new(1398, 161, 131, 31), Cmd.Info, tip: tip);
         }
         Bevel(new(1225, 203, 340, 166), new("121915"), true, 4);
         for (int i = 0; i < 19; i++)
@@ -76,7 +79,19 @@ public partial class Machine
         float step = 331f / count;
         for (int i = 0; i < count; i++)
             Box(1230 + i * step, 407, step - 4, 16, i < left ? Lime : i < start ? Steel.Lightened(.22f) : Ink);
-        Register(new(1224, 373, 340, 55), Cmd.Info, tip: "Energy refills each shot. Dry parts pass signals unchanged. Light bars show leftover energy.");
+        var meter = new Rect2(1224, 373, 340, 55);
+        string energyTip = "Energy refills each shot. Light bars show leftover energy.";
+        if (Over(meter) && r != null)
+        {
+            if (r.Bypasses > 0)
+            {
+                var dry = r.Events.Where(e => e.Kind == ActionKind.Bypass).Select(e => SlotName(e.Slot)).Distinct();
+                energyTip = $"Dry at {string.Join(", ", dry)}. Unpowered hits pass through unchanged. Check the log for each arrival.";
+            }
+            if (r.Events.Any(e => e.Kind == ActionKind.Bonus && e.Plan == Plan.Ground))
+                energyTip += " Ending at zero triggers Ground for +50%.";
+        }
+        Register(meter, Cmd.Info, tip: energyTip);
         string note = r?.Limited == true ? "Safety limit reached. Inspect the log." :
             r?.Bypasses > 0 ? "Dry parts pass through unchanged." :
             peek ? "Round complete." : playingBack ? "Running left to right" :
@@ -86,7 +101,8 @@ public partial class Machine
             r?.Events.Any(e => e.Kind == ActionKind.Focus) == true && S.Hand[selected].Trait == Trait.Plain
                 ? "One output gets +50%, or +100% at 5E left." :
             S.Hand[selected].Trait.Describe();
-        Text(1229, 434, note, 17, r?.Bypasses > 0 ? Red : Pale, 333);
+        if (pay.Speed > 0) Text(1229, 434, $"Speed +${pay.Speed}", 17, Lime, 94);
+        Text(pay.Speed > 0 ? 1330 : 1229, 434, note, 17, r?.Bypasses > 0 ? Red : Pale, pay.Speed > 0 ? 230 : 333);
         Button(1226, 465, 338, 78, peek ? "BACK TO SHOP" : playingBack ? "SKIP" : "FIRE", peek ? Cmd.Peek : Cmd.Fire,
             "Use the selected cell [Space]. Early clears pay $1 per unused shot.", color: Orange, size: 36);
         if (!peek && !playingBack)

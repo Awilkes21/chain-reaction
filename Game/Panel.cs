@@ -82,7 +82,7 @@ public partial class Machine
         {
             float x = Math.Clamp(mouse.X + 18, 16, 1170), y = mouse.Y + 28;
             var note = hover.Tip;
-            if (y > 740) y = mouse.Y - 144;
+
             float h = 41;
             string row = "";
             foreach (var word in note.Split(' '))
@@ -91,6 +91,7 @@ public partial class Machine
                 { h += 23; row = ""; }
                 row += " " + word;
             }
+            if (y + h > 884) y = Math.Max(16, mouse.Y - h - 14);
             Bevel(new(x, y, 406, h), Ivory);
             Box(x, y, 6, h, Orange);
             Wrap(x + 18, y + 9, 372, note, 19, Ink);
@@ -165,7 +166,7 @@ public partial class Machine
             {
                 Bevel(new(left, 831, 118, 40), Violet);
                 Mid(left + 4, 841, 110, core.Title(), 17, Ink);
-                Register(new(left, 831, 118, 40), Cmd.Info, tip: core.Description());
+                Register(new(left, 831, 118, 40), Cmd.Info, tip: core.Description() + " " + CoreFit(core) + ".");
                 left += 128;
             }
             float step = Math.Min(153, (1335f - left) / Math.Max(1, S.Plans.Count));
@@ -271,6 +272,10 @@ public partial class Machine
         }
     }
 
+    string PartMark(Chip chip) => chip.Kind == Part.Dice && (playingBack || game.Playing)
+        ? "×" + Catalog.JitterMultiplier(Catalog.JitterRoll(playingBack ? previousSeed : game.ShotSeed, chip.JitterId))
+        : Catalog.Parts[chip.Kind].Mark;
+
     int PartCost(Part part) => Catalog.Cost(part, S.Plans.Contains(Plan.Legacy));
     string PartTip(Part part) => part == Part.Bias && S.Plans.Contains(Plan.Legacy)
         ? $"Retrofit active. Add {Catalog.BiasValue(S.Plans.Count)} to each arrival."
@@ -283,7 +288,7 @@ public partial class Machine
         var tint = Face(part.Kind);
         Bevel(r, id >= 0 && Over(r) ? Milk : Ivory);
         Box(x + 4, y + 4, 55, 55, tint);
-        Mid(x + 6, y + 16, 51, spec.Mark, 23, Ink, mono);
+        Mid(x + 6, y + 16, 51, PartMark(part), 23, Ink, mono);
         Text(x + 67, y + 10, spec.Name.ToUpperInvariant(), 17, Ink, 96);
         int cost = PartCost(part.Kind);
         Text(x + 67, y + 33, cost + " E", 17, Steel, 68, mono);

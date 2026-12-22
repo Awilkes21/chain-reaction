@@ -9,7 +9,23 @@ public sealed partial class Run
     private Core Installed(int index) => index >= S.GridStart && index < S.Path.Count ?
         Grid.At(index, S.Path[index])!.Core : Core.None;
 
-    public Payout Reward => new(5, Shots - S.Used, S.Filled ? 2 : 0, Current.Site == Site.Overload ? PowerGrid.ContractBonus : 0);
+    public Round RoundAt(Station site)
+    {
+        if (site.Round.Order != Order.Risk || S.Cells.Any(c => c.Trait == Trait.Inverse)) return site.Round;
+        bool mixed = S.Cells.Any(a => S.Cells.Any(b => a.Trait != b.Trait && a.LinksWith(b)));
+        return site.Round with { Order = mixed ? Order.Mixed : Order.Spare };
+    }
+
+    private bool MeetsOrder(Result shot, int lead, int? partner) =>
+        Round.Filled(shot, S.Hand[lead]) || partner is int i && Round.Filled(shot, S.Hand[i]);
+    private Payout PayoutFor(int used, bool filled) =>
+        new(5, Shots - used, filled ? 2 : 0, Current.Site == Site.Overload ? PowerGrid.ContractBonus : 0);
+    public Payout Reward => PayoutFor(S.Used, S.Filled);
+    public Payout ForecastPayout(Result shot, int lead, int? partner = null) =>
+        Playing && S.Points + shot.Score >= Round.Quota ? PayoutFor(S.Used + 1, S.Filled || MeetsOrder(shot, lead, partner)) : default;
+    public int SpeedEarnings => (S.Index + (S.Phase is Phase.Shopping or Phase.Won ? 1 : 0)) * Shots -
+        (S.Fired - (S.Phase is Phase.Playing or Phase.Lost ? S.Used : 0));
+
     private int MaxCredits => S.Index < S.GridStart ? 0 : Current.Site switch
     {
         Site.Reclaimer => 2,
@@ -26,7 +42,7 @@ public sealed partial class Run
             0 : Shop.Cost(service, S.Capacity);
 
     public bool BypassLimiter(bool linked) =>
-        Round.Load == TestLoad.Limiter && S.Used > 0 && S.LastLinked != linked;
+        Round.Load == TestLoad.Limiter && S.Used > 0 && (S.Stabilized || S.LastLinked != linked);
 
     public string BossStatus(bool linked) => Round.Load switch
     {
@@ -34,9 +50,10 @@ public sealed partial class Run
         TestLoad.Friction when S.HotSlot is int slot =>
             $"{(slot % 2 == 0 ? "A" : "B")}{slot / 2 + 1} costs +2E once. Repeat hits cost +1E.",
         TestLoad.Friction => "Repeat hits +1E. First active socket heats up.",
+        TestLoad.Limiter when S.Stabilized => "5E reserve. Full output this shot.",
         TestLoad.Limiter when BypassLimiter(linked) => "Feed switched. Full output this shot.",
         TestLoad.Limiter when S.Used > 0 => "Half above 70. " + (S.LastLinked ? "Fire one cell to bypass." : "Link a pair to bypass."),
-        TestLoad.Limiter => "Half above 70. Switch feed next shot to bypass.",
+        TestLoad.Limiter => "Half above 70. Switch feed or bank 5E on one output.",
         _ => ""
     };
 }

@@ -24,8 +24,8 @@ No service or asset download is needed to play after building. The panels, cable
 ## A first circuit
 
 1. Pick a positive cell. Follow the bright cables left to right. Bias adds four, then Gain doubles the result. An empty socket passes the pulse through.
-2. Hold the blue Fork over the upper track to the right of Gain. Compare **Test Fit** with the original preview. A single output earns Focus. Two outputs trade that bonus for a second score and more ways to use the other track.
-3. Drop the part, then press Space. Both tracks contribute to the same quota. Energy refills on every shot. A dry part passes a signal along unchanged. Use **Preview Log** to check timing, costs and bonuses.
+2. Try **Plain 8**. Bias → Gain scores 36 including Focus. Hover Dynamo after Gain for 44, or Fork for 24 on A and 12 on B. Either addition earns the first order. Later, Relay on the new branch turns 12 into 36, for 60 total.
+3. Drop the part, then press Space. Fork keeps full value straight ahead and sends half across. Each Jitter displays its roll for the shot. Moves and repeats keep that multiplier. Both tracks contribute to the same quota. Energy refills on every shot. A dry part passes a signal along unchanged. Use **Preview Log** to check timing, costs and bonuses.
 4. Try a gold cell when a clear is already secure. Each unused shot pays $1, and satisfying the blue objective on any one shot pays $2 on a clear. Cash carries to the next shop.
 5. Open **Grid** with G to inspect the next boss before buying. After shopping, press Enter to choose a station and Enter again to connect. Combine a Lens with small inputs, move a Dynamo ahead of a Turbine, or switch a lower output into an upper Bus to merge arrivals. Finish nine rounds to win.
 
@@ -37,15 +37,15 @@ Read the grid left to right. Green traces record your path. Amber traces lead to
 
 * **Reclaimer** gives two free workshop actions. Spend each on removing a cell or increasing its magnitude by three.
 * **Foundry** gives one free part. **Archive** gives one free blueprint, or a part once you own every blueprint.
-* **Overload** raises that quota by 30% for an extra $8 on a clear.
+* **Overload** raises round two to 144 (+20%) and later contract quotas by 30%. Clearing it always pays an extra $8.
 
-Each clear pays $5 base, **$2 extra for a one-shot clear** or **$1 extra for two shots**, plus $2 for a completed order. The preview shows the speed bonus when a shot would clear. The supply counter itemizes the payout. Cash carries forward. Free actions survive rerolls but expire when you connect to the next station.
+Each clear pays $5 base, **$2 extra for a one-shot clear** or **$1 extra for two shots**, plus $2 for a completed order. Hover **Clear** for the projected cash breakdown. Hover the energy meter to see which sockets ran dry. The supply counter itemizes the payout. Cash carries forward. Free actions survive rerolls but expire when you connect to the next station.
 
 | Boss | Rule | How to respond |
 | --- | --- | --- |
 | 03 Brownout | Start two energy short | Finish a shot at zero energy for full power on the next shot. |
 | 06 Ratchet | Repeat hits cost one extra. The first working socket heats up for the next shot. | Move the part away from the red socket or budget two extra energy there on the first arrival. |
-| 09 Governor | Each pulse scores half the excess above 70 | Alternate a single input with a linked pair to bypass the limit each time you switch. |
+| 09 Governor | Each pulse scores half the excess above 70 | Switch between single and linked inputs, or finish with one output and at least 5 energy for a bypass next shot. |
 
 Try seed **27**. Clear Reclaimer in round two and trim weak cells. After Brownout, choose Coupler to keep linked shots affordable. That route reaches Overload or another Reclaimer. Later, Crossover lets a crossed Gain create a copy for Relay. Another approach is to build around Thin Film, which rewards single shots with up to four extra energy as the deck shrinks.
 
@@ -57,7 +57,9 @@ Try **New Run → type 9 → Play Seed**. Select Charged 4 and link Twin 4. You'
 
 **Open Draft** previews three cells for free in the shop. Two offers are chosen to match your deck when stock rolls. Pay $3 to add one cell or trade an existing cell for it. Check the blue outlines for compatible partners. A shop reroll refreshes all offers, including this draft. Changing your deck does not reroll the cards.
 
-**Remove** normally costs $2. Hover it to see how a cut improves your opening draw. For a specific cell, going from ten to nine cells improves the chance from 50% to about 56%. At the five-cell minimum you always draw the entire deck, leaving no reserve for redraws.
+Hover a blueprint or **+1 energy** to compare it against the original clearing shot. These replays are independent of subsequent purchases and last until the next deal or reload. The supply counter shows the next order. In round six, produce four outputs or a single pulse worth at least 200 before Focus. If your deck has no Inverse for round seven, look for a mixed link order or a spare-energy target.
+
+**Remove** normally costs $2. Hover it to check opening odds, lost links, reserve and Thin Film energy. For a specific cell, going from ten to nine cells improves the chance from 50% to about 56%. At the five-cell minimum you always draw the entire deck, leaving no reserve for redraws.
 
 ![Reclaimer supply counter with free workshop actions and an itemized payout](docs/Shop.png)
 
@@ -82,7 +84,7 @@ Try **New Run → type 9 → Play Seed**. Select Charged 4 and link Twin 4. You'
 | Leave shop | Route Grid or Enter. Select a lit station with the mouse, ↑ / ↓ or its displayed number, then Connect or Enter |
 | Replay a seed | New Run, then Retry Seed or type up to eight digits and click Play Seed |
 
-The single autosave lives at `user://shift-v1.json` (normally `%APPDATA%\Godot\app_userdata\Chain Reaction\shift-v1.json`). The game writes settled actions via a temporary file and resumes on launch. Firing commits the result before animation. The last trace, undo history, highlighted cell and presentation preferences are session state. Starting a fresh run replaces the save.
+The single autosave lives at `user://shift-v1.json` (normally `%APPDATA%\Godot\app_userdata\Chain Reaction\shift-v1.json`). The game writes settled actions via a temporary file and resumes on launch. Firing commits the result before animation. The file name stays the same for older saves. Version 2 preserves existing round-two contracts and assigns stable Jitter identities. Future shots use the updated balance. The last trace, undo history, highlighted cell and presentation preferences are session state. Starting a fresh run replaces the save.
 
 ## Verification and experiments
 
@@ -94,6 +96,9 @@ These PowerShell commands use the same local SDK selection as Play.cmd.
 .\Play.cmd lab trace 27 general
 .\Play.cmd lab runs 1000 1
 .\Play.cmd lab hands 1000 1
+.\Play.cmd lab openings
+.\Play.cmd lab forks 1000 1
+.\Play.cmd lab forks 5000 60001
 .\Play.cmd lab decks 1000 1
 .\Play.cmd lab routes 1000 1
 .\Play.cmd lab trace 27 lean

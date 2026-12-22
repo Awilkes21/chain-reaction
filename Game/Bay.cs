@@ -55,7 +55,7 @@ public partial class Machine
                 Site.Archive => "ARCHIVE    /    Clear for one free blueprint.",
                 Site.Reclaimer => "RECLAIMER    /    Clear for two free cell removals or boosts.",
                 Site.Foundry => "FOUNDRY    /    Clear for one free part.",
-                _ => $"OVERLOAD    /    +30% quota for an extra ${PowerGrid.ContractBonus}."
+                _ => $"OVERLOAD    /    +{game.Current.Premium}% quota for an extra ${PowerGrid.ContractBonus}."
             };
         Text(189, 164, message, 17, boss ? Amber : Pale, 541);
         Register(new(186, 152, 546, 42), Cmd.Info, tip: game.Current.Rule);
@@ -143,7 +143,7 @@ public partial class Machine
                 Faceplate(c.X, c.Y, chip, s, on, dry);
                 Rect2 jack = new(c.X + 39, c.Y - 26, 42, 53);
                 Register(new(c.X + 21, c.Y + 28, 39, 26), Cmd.Jack, s, "Click to switch the output track.");
-                Register(jack, Cmd.Jack, s, chip.Kind == Part.Fork ? "Both outputs connected." :
+                Register(jack, Cmd.Jack, s, chip.Kind == Part.Fork ? "Straight sends full value. The other track gets half, rounded toward zero. ±1 stays ±1." :
                     chip.Cross ? "Crossed. Click to continue straight." : "Straight. Click to cross to the other track.");
                 if (trial != null && Over(box)) Register(box, Cmd.Slot, s);
                 if (Over(jack)) Disc(c.X + 62, c.Y, 7, Milk);
@@ -164,15 +164,15 @@ public partial class Machine
             {
                 TestLoad.Sag => "Spend every last unit of energy to recover full power.",
                 TestLoad.Friction => "The first working socket heats up. Move its part before firing again.",
-                _ => "Switch between linked and single shots for full output above 70."
+                _ => "Switch single ↔ linked, or finish on one output with 5E for full power next shot."
             } :
             held != -1 ? PartTip(Rack.At(held)!.Kind) :
             S.Index == 0 && !Rack.Board.Any(c => c?.Kind == Part.Fork)
-            ? "Try a Fork after Gain to score on both tracks." : "Flows left to right. Empty sockets pass signals through.";
+            ? "After Gain, try Dynamo for Focus or Fork to score on both tracks." : "Flows left to right. Empty sockets pass signals through.";
         Text(40, 534, hint, 18, load == TestLoad.Normal ? Milk : Amber, 635);
         string order = S.Filled ? "ORDER FILLED   +$2" : "ORDER   +$2   /   " + game.Round.Request;
         Text(732, 534, order, 18, S.Filled ? Lime : Sky, 433);
-        Register(new(717, 529, 447, 34), Cmd.Info, tip: "Meet this condition on any one shot, then clear this round to earn $2 extra.");
+        Register(new(717, 529, 447, 34), Cmd.Info, tip: "Meet this condition on any one shot, then clear this round for $2 extra. " + (S.Index switch { 0 => "44 includes Focus. Try a Plain 8 with Bias, Gain and Dynamo.", 5 => "The single pulse needs 200 before Focus or other bonuses.", 8 => "The last order is a final feat. Cash is shown in the run summary.", _ => "" }));
     }
 
     void Faceplate(float x, float y, Chip chip, int s, bool on, bool dry)
@@ -191,6 +191,7 @@ public partial class Machine
         string mark = chip.Kind switch
         {
             Part.Bias when S.Plans.Contains(Plan.Legacy) => "+" + Catalog.BiasValue(S.Plans.Count),
+            Part.Dice => PartMark(chip),
             Part.Coil => "+" + (chip.Hits + 1) * 3,
             Part.Delay or Part.Vault when chip.Hits > 0 => Num(chip.Memory),
             _ => spec.Mark

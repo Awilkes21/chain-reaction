@@ -27,7 +27,7 @@ public readonly record struct Feed(Cell Lead, Cell? Partner = null)
     public long Value => Lead.Value + Math.Sign(Lead.Value) * Math.Abs((long)(Partner?.Value ?? 0));
     public int Count(Trait trait) => (Lead.Trait == trait ? 1 : 0) + (Partner?.Trait == trait ? 1 : 0);
 }
-public sealed record Chip(Part Kind, bool Cross = false, int Hits = 0, long Memory = 0);
+public sealed record Chip(Part Kind, bool Cross = false, int Hits = 0, long Memory = 0, int JitterId = 0);
 public readonly record struct Signal(long Value, Trait Trait, int Generation = 0, Trait? SecondTrait = null)
 {
     public int LiveBonus => (Trait == Trait.Live ? 2 : 0) + (SecondTrait == Trait.Live ? 2 : 0);
@@ -54,7 +54,7 @@ public static class Catalog
     {
         [Part.Bias] = new("Bias", "+4", 1, 3, "Add 4 to each arrival.", c => new(c.V + BiasValue(0))),
         [Part.Gain] = new("Gain", "×2", 2, 5, "Double the signal.", c => new(c.V * 2)),
-        [Part.Fork] = new("Fork", "1:2", 2, 5, "Send a full copy to the other track. Both continue.",
+        [Part.Fork] = new("Fork", "½", 2, 5, "Keep the original. Send half to the other track. ±1 stays ±1.",
             c => new(c.V, Split: true)),
         [Part.Bus] = new("Bus", "SUM", 1, 4, "Sum all arrivals here into one. Add 6 per extra arrival.",
             c => new(c.V), Joins: true),
@@ -70,8 +70,8 @@ public static class Catalog
             c => new(c.V < 0 ? -3 * c.V : c.V + 3, Convert: Trait.Plain)),
         [Part.Delay] = new("Delay", "+PRE", 1, 4, "Add the previous input, then remember this input.",
             c => new(c.V + c.Stored, Memory: c.V)),
-        [Part.Dice] = new("Jitter", "D4", 2, 4, "Seeded roll per column and shot. ×1, ×1, ×2 or ×4. Check the preview.",
-            c => new(c.V * (c.Roll == 3 ? 4 : c.Roll == 2 ? 2 : 1))),
+        [Part.Dice] = new("Jitter", "D4", 2, 4, "Roll ×1, ×1, ×2 or ×4. Moving the part keeps its roll this shot.",
+            c => new(c.V * JitterMultiplier(c.Roll))),
         [Part.Turbine] = new("Turbine", "RPM", 2, 5, "Multiply by 1 plus one per 3 energy left after payment. Max ×4.",
             c => new(c.V * (1 + Math.Min(3, c.Energy / 3)))),
         [Part.Fuse] = new("Fuse", "×6", 0, 2, "Multiply once by 6 and burn out permanently. Leaves a straight wire.",
@@ -92,7 +92,7 @@ public static class Catalog
         [Plan.Tripwire] = new("Tripwire", "Copy the first signal to reach 36 at a working part onto the other track."),
         [Plan.Ground] = new("Ground", "End a shot on exactly zero energy to gain half its output score again."),
         [Plan.Polarity] = new("Polarity", "Negative outputs score double their magnitude."),
-        [Plan.Aftershock] = new("Aftershock", "The first copy to hit a working part each shot makes another copy on its track."),
+        [Plan.Aftershock] = new("Aftershock", "First copy to hit a part each shot copies again on that track."),
         [Plan.Salvage] = new("Salvage", "Earn $3 per fuse burned and restore 4 energy immediately."),
         [Plan.Ramp] = new("Ramp", "Add 1 per previous hit this shot to every working part's result."),
         [Plan.Legacy] = new("Retrofit", "Bias adds 2 more per owned blueprint. Gain costs 1 less."),
@@ -102,6 +102,12 @@ public static class Catalog
 
     public static int Cost(Part part, bool retrofit) =>
         Parts[part].Cost - (retrofit && part == Part.Gain ? 1 : 0);
+
+    public static int JitterRoll(uint shotSeed, int id) =>
+        new Dice(unchecked(shotSeed + (uint)id * 0x9e3779b9u)).Pick(4);
+    public static int JitterMultiplier(int roll) => roll switch { 3 => 4, 2 => 2, _ => 1 };
+
+    public static long ForkValue(long value) => value is 1 or -1 ? value : value / 2;
 
     public static int BiasValue(int plans) => 4 + 2 * plans;
 
@@ -127,7 +133,7 @@ public static class Catalog
     {
         TestLoad.Sag => "Start 2 energy short. Finish at zero energy to restore full power for the next shot.",
         TestLoad.Friction => "Repeat hits cost 1 extra. The first working socket costs 2 more on its first hit next shot. Move the part to dodge.",
-        TestLoad.Limiter => "Each pulse scores half its excess above 70. Switch between a single and a linked shot to bypass the limit for that shot.",
+        TestLoad.Limiter => "Half credit above 70 per pulse. Switch single ↔ linked to bypass, or end with one output and 5+ energy for full power next shot.",
         _ => "Standard load."
     };
 }

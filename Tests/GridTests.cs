@@ -121,11 +121,11 @@ public class GridTests
     {
         var g = At(1, Site.Overload);
         var regular = At(1, Site.Foundry);
-        Assert.Equal(156, g.Round.Quota);
+        Assert.Equal(144, g.Round.Quota);
         Assert.Equal(regular.S.Hand, g.S.Hand);
         Assert.Equal(regular.S.Pile, g.S.Pile);
         g.S.Total += g.S.Points = 120;
-        Assert.Equal(156, Saves.Decode(Saves.Encode(g)).Round.Quota);
+        Assert.Equal(144, Saves.Decode(Saves.Encode(g)).Round.Quota);
         int cash = g.S.Cash;
         ClearHere(g);
         Assert.Equal(8, g.Reward.Contract);
@@ -234,6 +234,85 @@ public class GridTests
         Assert.Equal(pair.Events, g.Fire(0, 1).Events);
         Assert.True(g.BypassLimiter(false));
         Assert.False(g.BypassLimiter(true));
+    }
+
+    [Fact]
+    public void GovernorRewardsOneEfficientOutputForOneShotEvenWithoutSwitching()
+    {
+        var g = At(8);
+        g.S.Rack.Board[2] = new(Part.Gain);
+        g.S.Hand[0] = new(21, Trait.Charged);
+        var charged = g.Fire(0);
+        Assert.Equal(5, charged.Energy);
+        Assert.Contains(charged.Events, e => e.Kind == ActionKind.Output && e.Points == 85);
+        g = Saves.Decode(Saves.Encode(g));
+        Assert.True(g.BypassLimiter(false));
+        g.S.Hand[0] = new(21);
+        Assert.Contains(g.Fire(0).Events, e => e.Kind == ActionKind.Output && e.Points == 100);
+        Assert.False(g.BypassLimiter(false));
+        Assert.True(g.BypassLimiter(true));
+    }
+
+    [Fact]
+    public void TwoOutputsDoNotBankGovernorBypassEvenAtFullCapacity()
+    {
+        var g = At(8);
+        g.S.Capacity = 10;
+        g.S.Hand[0] = new(5, Trait.Twin);
+        var shot = g.Fire(0);
+        Assert.Equal(2, shot.Outputs);
+        Assert.True(shot.Energy >= 5);
+        Assert.False(g.BypassLimiter(false));
+    }
+
+    [Fact]
+    public void SeventhOrderTracksWorkshopCutsAndRewardsAnActualMixedLink()
+    {
+        var g = At(5);
+        ClearHere(g);
+        var next = g.NextSites.First();
+        Assert.Equal(Order.Risk, g.RoundAt(next).Order);
+        Assert.True(g.ServiceCell(Service.Trim, g.S.Cells.FindIndex(c => c.Trait == Trait.Inverse)));
+        Assert.Equal(Order.Mixed, g.RoundAt(next).Order);
+        Assert.True(g.Next());
+        g.S.Hand[0] = g.S.Hand[1] = new(5);
+        g.Fire(0, 1);
+        Assert.False(g.S.Filled);
+        g.S.Hand[0] = new(5, Trait.Gold);
+        g.S.Hand[1] = new(5);
+        g.Fire(0, 1);
+        Assert.True(g.S.Filled);
+
+        var singles = At(6);
+        singles.S.Cells = [new(1), new(2), new(3), new(4), new(5)];
+        Assert.Equal(Order.Spare, singles.Round.Order);
+    }
+
+    [Fact]
+    public void OldActiveOverloadAndUnnumberedJittersMigrateOnce()
+    {
+        var g = At(1, Site.Overload);
+        Assert.Equal(144, g.Round.Quota);
+        Assert.Equal(20, g.Current.Premium);
+        Assert.Equal(507, new Station(4, 0, Site.Overload).Round.Quota);
+        Assert.Equal(1560, new Station(7, 0, Site.Overload).Round.Quota);
+        g.S.Version = 1;
+        g.S.Points = 145;
+        g.S.Total += 145;
+        g.S.Used = 1;
+        g.S.Fired++;
+        g.S.Rack.Board[2] = new(Part.Dice);
+        g.S.Rack.Bench[3] = new(Part.Dice);
+        var old = Saves.Encode(g).Replace(",\"JitterId\":0", "").Replace(",\"JittersIssued\":0", "");
+        var migrated = Saves.Decode(old);
+        Assert.Equal(2, migrated.S.Version);
+        Assert.True(migrated.Playing);
+        Assert.Equal(156, migrated.Round.Quota);
+        Assert.Equal(30, migrated.Current.Premium);
+        Assert.Equal(1, migrated.S.Rack.Board[2]!.JitterId);
+        Assert.Equal(2, migrated.S.Rack.Bench[3]!.JitterId);
+        var save = Saves.Encode(migrated);
+        Assert.Equal(save, Saves.Encode(Saves.Decode(save)));
     }
 
     [Fact]

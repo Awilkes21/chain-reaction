@@ -20,7 +20,8 @@ public static class Engine
 
     public static bool Valid(Chip? chip) => chip is null ||
         (Catalog.Parts.ContainsKey(chip.Kind) && chip.Hits is >= 0 and <= 1000
-         && chip.Memory is >= -Ceiling and <= Ceiling && !(chip.Cross && chip.Kind == Part.Fork));
+         && chip.Memory is >= -Ceiling and <= Ceiling && (chip.Kind == Part.Dice ? chip.JitterId >= 0 : chip.JitterId == 0)
+         && !(chip.Cross && chip.Kind == Part.Fork));
 
     public static Result Run(Shot shot)
     {
@@ -71,7 +72,7 @@ public static class Engine
         List<Arrival>[] queue = [[], []];
         long lead = Bound(cell.Value, -1);
         var input = new Signal(shot.Partner == null ? lead : Bound(feed.Value, -1), cell.Trait, SecondTrait: shot.Partner?.Trait);
-        int thin = shot.Partner == null && Installed(Core.ThinFilm) ? Math.Clamp(10 - shot.DeckSize, 0, 4) : 0;
+        int thin = shot.Partner == null && Installed(Core.ThinFilm) ? Deck.ThinBonus(shot.DeckSize) : 0;
         int baseEnergy = energy;
         energy = Math.Min(MaxEnergy, energy + thin);
         log.Add(new(ActionKind.Input, shot.Track - 2, cell.Value, lead, energy, Cell: cell));
@@ -182,8 +183,8 @@ public static class Engine
                                 if (hits == MaxHits) { MarkLimit(slot, hits, hits); break; }
                                 if (pass == 1) Print(Plan.Echo, slot, s.Value, s.Value);
                                 long before = s.Value;
-                                var dice = new Dice(shot.Seed + (uint)col);
-                                var fx = spec.Fire(new Contact(s, chip, energy, dice.Pick(4)));
+                                int roll = chip.Kind == Part.Dice ? Catalog.JitterRoll(shot.Seed, chip.JitterId) : 0;
+                                var fx = spec.Fire(new Contact(s, chip, energy, roll));
                                 energy = Math.Min(MaxEnergy, energy + fx.Supply);
                                 long v = fx.Value;
                                 if (price > 0 && pass == 0) v += s.LiveBonus;
@@ -241,8 +242,12 @@ public static class Engine
                                 {
                                     if (created >= MaxSignals) { MarkLimit(slot, created, created); return; }
                                     created++;
-                                    next[target].Add(new(s.Copy(), slot));
-                                    log.Add(new(ActionKind.Copy, slot, s.Value, s.Value, energy,
+                                    // Fork is the only physical splitter. Blueprint copies retain their full value.
+                                    var branch = s.Copy();
+                                    if (plan == null)
+                                        branch = branch with { Value = Catalog.ForkValue(s.Value) };
+                                    next[target].Add(new(branch, slot));
+                                    log.Add(new(ActionKind.Copy, slot, s.Value, branch.Value, energy,
                                         Part: chip.Kind, Plan: plan, Generation: s.Generation + 1));
                                 }
 

@@ -19,6 +19,7 @@ public class ShiftTests
                 case 1: Assert.True(g.Swap(12, 6)); break;
                 case 2: Assert.True(g.Swap(13, 2)); break;
                 case 3: Assert.True(g.Swap(2, 13)); break;
+                case 4: Assert.True(g.Swap(12, 11)); break;
                 case 6: Assert.True(g.Swap(0, 2)); Assert.True(g.Swap(12, 0)); break;
                 case 8:
                     Assert.True(g.Swap(12, 10));
@@ -32,7 +33,7 @@ public class ShiftTests
                 int i = Enumerable.Range(0, g.S.Hand.Count).MaxBy(i => g.Preview(i).Score);
                 int? partner = null;
                 long score = g.Preview(i).Score;
-                if (round >= 7)
+                if (round >= 1)
                     for (int a = 0; a < g.S.Hand.Count; a++)
                         for (int b = 0; b < g.S.Hand.Count; b++)
                             if (g.CanLink(a, b) && g.Preview(a, partner: b).Score > score)
@@ -46,6 +47,7 @@ public class ShiftTests
             {
                 g = Saves.Decode(Saves.Encode(g));
                 Assert.True(g.Buy(purchases[round]), g.Error);
+                if (round == 3) Assert.True(g.Buy(0), g.Error);
                 if (round == 5) Assert.True(g.Buy(4), g.Error);
                 if (round == 6) Assert.True(g.Buy(0), g.Error);
                 Assert.True(g.Next());

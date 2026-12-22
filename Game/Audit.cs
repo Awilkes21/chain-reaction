@@ -26,6 +26,13 @@ public partial class Machine
             var err = image.SavePng($"res://.godot/{name}.png");
             if (err != Error.Ok) throw new IOException(err.ToString());
         }
+        async Task Inspect(int x, int y, string name)
+        {
+            using var motion = new InputEventMouseMotion { Position = new(x, y) };
+            GetViewport().PushInput(motion, true);
+            hoverTime = .5f;
+            await Snap(name);
+        }
         void Tap(int x, int y, MouseButton which = MouseButton.Left)
         {
             foreach (bool held in new[] { true, false })
@@ -95,6 +102,12 @@ public partial class Machine
             if (!game.Shopping) throw new Exception("Lost before Reclaimer");
             if (S.Credits != 2) throw new Exception("Reclaimer payout");
             await Snap("reclaim");
+            await Inspect(855, 663, "energyAdvice");
+            await Inspect(925, 317, "printAdvice");
+            Tap(767, 550);
+            await Inspect(509, 662, "cutAdvice");
+            Tap(80, 550);
+            await Frame();
             int cash = S.Cash;
             Tap(476, 660);
             await Frame();
@@ -127,7 +140,7 @@ public partial class Machine
                         using (var motion = new InputEventMouseMotion { Position = new(853, 288) })
                             GetViewport().PushInput(motion, true);
                         await Snap("fit");
-                        if (trial?.Score != 52 || preview?.Score != 39 || Rack.Board[8] != null)
+                        if (trial?.Score != 39 || trial.Outputs != 2 || preview?.Outputs != 1 || preview.Score != 39 || Rack.Board[8] != null)
                             throw new Exception("Move preview changed the machine");
                         using (var button = new InputEventMouseButton { Position = new(853, 288), Pressed = false, ButtonIndex = MouseButton.Left })
                             GetViewport().PushInput(button, true);
@@ -136,6 +149,7 @@ public partial class Machine
                     case 1: Move(12, 6); break;
                     case 2: Move(13, 2); break;
                     case 3: Move(2, 13); break;
+                    case 4: Move(12, 11); break;
                     case 6: Move(0, 2); Move(12, 0); break;
                     case 8:
                         Move(12, 10);
@@ -149,22 +163,27 @@ public partial class Machine
                     int index = Enumerable.Range(0, S.Hand.Count).MaxBy(i => game.Preview(i).Score);
                     int? mate = null;
                     long score = game.Preview(index).Score;
-                    if (round >= 7)
+                    if (round >= 1)
                         for (int i = 0; i < S.Hand.Count; i++)
                             for (int j = 0; j < S.Hand.Count; j++)
                                 if (game.CanLink(i, j) && game.Preview(i, partner: j).Score > score)
                                     (index, mate, score) = (i, j, game.Preview(i, partner: j).Score);
                     Act(Cmd.Pick, index);
                     if (mate is int link) Act(Cmd.Link, link);
-                    if (S.Index == 8 && S.Used == 0) await Snap("complex");
+                    if (S.Index == 8 && S.Used == 0)
+                    {
+                        await Snap("complex");
+                        await Inspect(1435, 394, "dry");
+                    }
                     if (S.Index == 5 && S.Used == 1) await Snap("ratchet");
-                    if (round == 1 && S.Used == 1) await Snap("speed");
+                    if (round == 1 && S.Used == 1) { await Snap("speed"); await Inspect(1444, 174, "payout"); }
                     if (round == 8 && S.Used > 0 && game.BypassLimiter(mate.HasValue)) await Snap("bypass");
                     KeyPress(Key.Enter);
                 }
                 if (S.Phase == Phase.Lost) throw new Exception($"Lost on {round + 1}");
                 if (round == 8) break;
                 Act(Cmd.Buy, purchases[round]);
+                if (round == 3) Act(Cmd.Buy, 0);
                 if (round == 5) Act(Cmd.Buy, 4);
                 if (round == 6) Act(Cmd.Buy, 0);
                 Act(Cmd.Grid);
@@ -213,7 +232,25 @@ public partial class Machine
             Tap(1050, 715);
             if (sheet != Sheet.None || S.Stock[5] != null || S.Cash != balance - 3 || S.Cells.Count != 10 ||
                 S.Cells[1] != take) throw new Exception("Draft replacement");
-            GD.Print($"Audit passed. {win} Grid, Reclaimer and both endings verified. Links and draft verified on seed {S.Seed}.");
+            uint linkSeed = S.Seed;
+            // Exercise the actual shop and the bench display independently of the winning route.
+            game = Enumerable.Range(1, 100).Select(seed =>
+            {
+                var run = new Run((uint)seed);
+                run.Swap(12, 8);
+                while (run.Playing) run.Fire(Enumerable.Range(0, run.S.Hand.Count).MaxBy(i => run.Preview(i).Score));
+                return run;
+            }).First(run => run.S.Stock.Any(o => o?.Part == Part.Dice));
+            if (!game.Buy(Array.FindIndex(S.Stock, o => o?.Part == Part.Dice)) || !game.Next()) throw new Exception("Jitter purchase");
+            last = null;
+            ResetHand();
+            var mark = PartMark(S.Rack.Bench[0]!);
+            Move(12, 2);
+            if (mark != PartMark(S.Rack.Board[2]!)) throw new Exception("Jitter rerolled on move");
+            await Snap("jitter");
+            Act(Cmd.Undo);
+            if (mark != PartMark(S.Rack.Bench[0]!)) throw new Exception("Jitter rerolled on undo");
+            GD.Print($"Audit passed. {win} Grid, Reclaimer and both endings verified. Links and draft verified on seed {linkSeed}, Jitter on {S.Seed}.");
             await ToSignal(GetTree().CreateTimer(1.1), SceneTreeTimer.SignalName.Timeout);
             GetTree().Quit();
         }

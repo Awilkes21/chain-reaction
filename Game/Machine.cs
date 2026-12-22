@@ -42,6 +42,7 @@ public partial class Machine : Node2D
     Layout? oldRack;
     Cell[] oldHand = [];
     int oldCash, oldEnergy, firedIndex;
+    uint previousSeed;
     long beforeScore;
     static readonly string[] Rates = ["1×", "2×", "FAST", "SKIP"];
     bool Workbench => game.Playing || peek || playingBack;
@@ -97,12 +98,14 @@ public partial class Machine : Node2D
         oldRack = S.Rack;
         oldCash = S.Cash;
         oldEnergy = game.Energy;
+        previousSeed = game.ShotSeed;
         dragging = false;
         pressed = default;
         firedIndex = selected;
         previousHot = S.HotSlot;
         previousRule = game.BossStatus(partner.HasValue);
         last = game.Fire(selected, partner);
+        if (game.Shopping) PrepareAdvice();
         Save();
         held = -1;
         deckIndex = 0;

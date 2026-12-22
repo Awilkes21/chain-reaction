@@ -17,7 +17,7 @@ public static class Saves
     public static Run Decode(string json)
     {
         State s = JsonSerializer.Deserialize<State>(json, Options) ?? throw new InvalidDataException();
-        if (s.Version != 1 || !Enum.IsDefined(s.Phase) || (uint)s.Index >= Run.Rounds.Length ||
+        if (s.Version is not (1 or 2) || !Enum.IsDefined(s.Phase) || (uint)s.Index >= Run.Rounds.Length ||
             (uint)s.Used > Run.Shots || s.Capacity is < 7 or > Shop.MaxCapacity ||
             (uint)s.Carry > 4 || (uint)s.Cash > 10000 || (uint)s.Rerolls > 1024 ||
             s.Points < 0 || s.Total < s.Points || s.Total > 10_000_000_000_000 ||

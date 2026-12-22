@@ -8,8 +8,11 @@ public sealed record Station(int Index, int Lane, Site Site, Core Core = Core.No
 {
     public int Id => Index * 3 + Lane;
     public Round Round { get; init; } = Site == Site.Overload
-        ? Run.Rounds[Index] with { Quota = (Run.Rounds[Index].Quota * 13 + 9) / 10 }
-        : Run.Rounds[Index];
+        ? OverloadRound(Index, Index == 1 ? 20 : 30) : Run.Rounds[Index];
+
+    internal static Round OverloadRound(int index, int percent) => Run.Rounds[index] with
+    { Quota = (Run.Rounds[index].Quota * (100 + percent) + 99) / 100 };
+    public int Premium => Site == Site.Overload ? (Round.Quota - Run.Rounds[Index].Quota) * 100 / Run.Rounds[Index].Quota : 0;
     public string Name => Site switch
     {
         Site.Core => Core.Title(),
@@ -22,7 +25,7 @@ public sealed record Station(int Index, int Lane, Site Site, Core Core = Core.No
         Site.Reclaimer => "Clear to get two free workshop actions. Remove cells or boost their value. Keep at least five.",
         Site.Foundry => "Clear to take your first machine part free in the next shop.",
         Site.Archive => "Clear to take a free blueprint in the next shop. If you own them all, take a free part.",
-        Site.Overload => $"Quota rises 30%. Clear for an extra ${PowerGrid.ContractBonus} on top of your normal payout.",
+        Site.Overload => $"Quota rises {Premium}%. Clear for an extra ${PowerGrid.ContractBonus} on top of your normal payout.",
         Site.Core => Core.Description(),
         Site.Boss => Round.Load.Describe(),
         _ => throw new ArgumentOutOfRangeException()
@@ -61,13 +64,15 @@ public sealed class PowerGrid
     public const int ContractBonus = 8;
     private static readonly int[] OldQuotas = [65, 120, 150, 235, 340, 470, 660, 900, 1150];
 
-    public PowerGrid(uint seed, int legacyCount = 0)
+    public PowerGrid(uint seed, int legacyCount = 0, bool originalOverload = false)
     {
         var dice = new Dice(seed ^ 0xe1ec7a13u);
         void Place(Station node)
         {
             if (node.Index < legacyCount && node.Site != Site.Overload)
                 node = node with { Round = node.Round with { Quota = OldQuotas[node.Index] } };
+            if (originalOverload && node.Site == Site.Overload && node.Index == 1)
+                node = node with { Round = Station.OverloadRound(1, 30) };
             sites[node.Id] = node;
         }
         Place(new(0, 1, Site.Intake));

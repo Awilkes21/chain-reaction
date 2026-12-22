@@ -52,9 +52,9 @@ public partial class Machine
         [
             "Reach the displayed output in up to three shots. Clear nine rounds to win. Each unused shot pays $1 extra. The blue order pays $2 if you meet it on any one shot and clear.",
             "Right-click to link equal numbers (±) or the same special trait. Add magnitudes, keep the first sign and both effects. Mixed traits cost 3E. Space fires. Draw one per shot. R redraws once per round.",
-            "Drag or click a part, then hover over a socket to preview the swap. Try Fork after Gain. Right-click returns a part to the bench. Esc cancels. Z undoes edits since the last shot.",
-            "Signals move right through gaps. Click A or B to choose the input. Click a part’s OUT jack to cross tracks. Fork sends to both. A Bus combines arrivals. Other parts fire once per arrival.",
-            "Energy refills each shot. Each column runs A before B. A dry part passes through unchanged. Memories last one round. One output gets +50% Focus, or +100% at 5E left. P previews every step. L reviews the last shot.",
+            "Drag or click a part, then hover to preview. With Plain 8, put Dynamo after Gain for 44 with Focus or Fork for 24 + 12. Both earn the order. Right-click to bench. Esc cancels. Z undoes edits.",
+            "Signals move right through gaps. Click A or B to choose the input. Click a part’s OUT jack to cross tracks. Fork keeps the original and sends half across. Try Relay on that branch. Bus combines arrivals.",
+            "Energy refills each shot. Each column runs A before B. A dry part passes through unchanged. Memories last one round. One output gets +50% Focus, or +100% at 5E left. P previews steps. L shows the last shot.",
             "G opens the grid. After shopping, pick a lit station. Cores stay active all run. Reclaimers give two free cuts or boosts. Keep at least five cells. Inspect each red boss before choosing a route."
         ];
         for (int i = 0; i < 6; i++)
