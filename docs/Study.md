@@ -2,11 +2,12 @@
 
 ## Frozen baseline
 
-The starting rules are commit `1e85c7d`. The first study checkpoint adds measurements without changing the game. To reproduce the baselines on that checkpoint, run the following from the root with .NET 10. Use the same commands on the integrated build for comparison.
+The starting rules are commit `1e85c7d`. The first study checkpoint `e1c7240` adds measurements without changing the game. To reproduce the baselines on that checkpoint, run the following from the root with .NET 10. Use the same commands on the integrated build for comparison.
 
 ```powershell
 dotnet run -c Release --project Lab -- study 1000 1
 dotnet run -c Release --project Lab -- study 2500 82001 rookie standard deep adaptive
+dotnet run -c Release --project Lab -- study 2500 170001 rookie standard deep adaptive
 dotnet run -c Release --project Lab -- study 1000 1 take0 pass0 take1 pass1 take2 pass2 take3 pass3 take4 pass4
 ```
 
@@ -23,10 +24,30 @@ The three stock-ranking policies start with both spares benched, search 18/5, 70
 | specialist | 961 | 856 | 795 | 434 | 0.32/0.68/2.62 |
 | cut | 949 | 831 | 759 | 535 | 0.31/0.52/0.90 |
 
-The additional 2,500 seeds 82,001–84,500 yielded 443 rookie, 1,683 standard, 2,220 deep and 1,612 adaptive wins before changes. Keep these seeds out of tuning. Seeds 3, 9 and 27 cover Jitter, linked inputs and a legal win with reloads.
+The additional 2,500 seeds 82,001–84,500 yielded 443 rookie, 1,683 standard, 2,220 deep and 1,612 adaptive wins before changes. This block was checked during iteration. A further set, 170,001–172,500, was reserved for checking the integrated rules. Seeds 3, 9 and 27 cover Jitter, linked inputs and a legal win with reloads.
 
 ## Reading the output
 
-Clear counts are cumulative. Stage failures use actual entrants as denominator. First and total are p10/median/p90 of shot one or settled score divided by quota. Peak is the same distribution for best shot per run. Played and traits follow Plain, Charged, Twin, Inverse, Gold, Live. Services follow boost, clone, trim, charge, expand. Stage deck counts include each entrant exactly once. Won and lost summarize final decks. Lower compares lead magnitude to the highest magnitude in hand, including pairs. Late counts shots, lower leads, links and board changes in rounds seven through nine. Changes include mechanical changes at round boundaries.
+Clear counts are cumulative. Stage failures use actual entrants as denominator. First and total are p10/median/p90 of shot one or settled score divided by quota. Peak is the same distribution for best shot per run. Played and traits follow Plain, Charged, Twin, Inverse, Gold, Live. Services follow boost, clone, trim, charge, expand. Expand purchases were not counted in the original checkpoint. Drafts count purchased additions and swaps. Free splices are separate. Stage deck counts include each entrant exactly once. Won and lost summarize final decks. Lower compares lead magnitude to the highest magnitude in hand, including pairs. Late counts shots, lower leads, links and board changes in rounds seven through nine. Changes include mechanical changes at round boundaries.
 
 Stock counts offer appearances including rerolls. Buys count transactions. Owners, hit and won count distinct runs buying that type, runs where it subsequently triggered and wins among those owners. Hits can include an earlier copy of the same type. Effects without explicit log events may be undercounted. Groups overlap. Weak means no Gain, Gate, Jitter, Turbine or Echo on first roll. Behind means less than one third of quota on shot one in round two. After at least three shots from round four onward, branch means at least half with multiple outputs, single covers the remainder, and a named trait means at least one such input per three shots. Thin means an ending deck of seven or fewer in that cohort. These definitions describe bot behavior and survivor selection matters.
+
+## Integrated probes
+
+```powershell
+dotnet run -c Release --project Lab -- study 2500 170001 simple reader reroll skip draft cut specialist live negative twins charge
+dotnet run -c Release --project Lab -- exposure 2500 170001
+```
+
+All study policies start from the same circuit with the two spares on the bench. The search picks a promising single, samples board edits for it, checks all single inputs and ordered pairs on the resulting board, then fires. These bots optimize the current shot. They do not jointly search layouts and links or plan multi-shot sequences. The random edit count includes attempts on empty positions. All study policies use the default route. The older `runs`, `decks`, `routes` and `forks` policies retain their original shopping behavior and skip free splicing.
+
+* Rookie, standard and deep retain the same ranking table. On milestone drafts they now prefer the offered input with the best combination of face value, machine fit and link count, then splice its trait onto a high-magnitude target with low estimated utility. The heuristic values unsupported Inverse poorly, even when that may close off a future strategy. Simple and skip are the corresponding 18 and 70 attempt controls without splicing. They can still buy a draft and earn a guaranteed draw.
+* Reader uses rookie search. It only splices when the solo test shows a gain, choosing the largest gain. If the current shot falls short, it can redraw a spare when the next input could link with the hand or is larger than the discard. It rechecks pairs. This combines two behaviors. Reroll instead spends $1 on a new first shelf if the original has none of the five specified options, after using the free splice.
+* Adaptive changes item rankings with collection and deck, considers a paid replacement at $8+ and redraws a weak spare on a shortfall. Live, negative, twins and charge each prioritize their trait, related hardware and prints. From the second shop with $8+ they can replace, copy or charge to pursue this specialization. They use the same redraw check as adaptive. No bot selects a class or receives unique stock.
+* Effects count merged groups, double-Live conversions, surviving Fuse activations, burns, actual opportunities to reuse a small lead or a partner in an unfinished round, inspection reductions, rerolls and below-maximum single leads. Participation in a trace need not imply that an effect changed the outcome.
+
+### Paired exposure
+
+Use an even count. Pair each seed in the first half with the corresponding seed in the second half. Each side first plays normally. Before buying anything, record its first five offers and full three-cell draft, including the backing cell offer. Rerun each seed with the partner's first five offers only, its draft only and both. The experiment changes the initial shop in the Lab callback. Cash, initial hand, grid, future random streams and decision policy remain seed-specific. Decisions can diverge immediately and change later stock. If a seed misses Intake, the command stops. Original clears must match `study`. Changed counts include gains and losses against each seed's own original. They depend on the overall success rate. A policy that always loses will show zero sensitivity.
+
+To run the historical version, apply only the exposure change from `ad6610e` to `Lab/Program.cs` on checkpoint `e1c7240` and use rookie, standard and adaptive in its policy loop. The two extra controls require the newer Study class. See [results](StudyResults.md) and [decisions](GameplayPass.md).

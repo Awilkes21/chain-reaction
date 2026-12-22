@@ -27,7 +27,7 @@ No service or asset download is needed to play after building. The panels, cable
 2. Try **Plain 8**. Bias → Gain scores 36 including Focus. Hover Dynamo after Gain for 44, or Fork for 24 on A and 12 on B. Either addition earns the first order. Later, Relay on the new branch turns 12 into 36, for 60 total.
 3. Drop the part, then press Space. Fork keeps full value straight ahead and sends half across. Each Jitter displays its roll for the shot. Moves and repeats keep that multiplier. Both tracks contribute to the same quota. Energy refills on every shot. A dry part passes a signal along unchanged. Use **Preview Log** to check timing, costs and bonuses.
 4. Try a gold cell when a clear is already secure. Each unused shot pays $1, and satisfying the blue objective on any one shot pays $2 on a clear. Cash carries to the next shop.
-5. Open **Grid** with G to inspect the next boss before buying. After shopping, press Enter to choose a station and Enter again to connect. Combine a Lens with small inputs, move a Dynamo ahead of a Turbine, or switch a lower output into an upper Bus to merge arrivals. Finish nine rounds to win.
+5. Open **Grid** with G to inspect the next boss before buying. After shopping, press Enter to choose a station and Enter again to connect. Combine a Lens with small inputs, move a Dynamo ahead of a Turbine, or place a Bus opposite an empty socket to pull both tracks into one. Finish nine rounds to win.
 
 ## Plan a route
 
@@ -55,9 +55,17 @@ Select a lead cell. Right-click a second cell with the same absolute number or t
 
 Try **New Run → type 9 → Play Seed**. Select Charged 4 and link Twin 4. You'll get an 8 on each track and meet the parallel bonus condition. Charged supplies the 3 energy for the link. As a second experiment, try linking 7 and −7 with an installed Rectifier. Change the lead to see the effect of polarity.
 
-**Open Draft** previews three cells for free in the shop. Two offers are chosen to match your deck when stock rolls. Pay $3 to add one cell or trade an existing cell for it. Check the blue outlines for compatible partners. A shop reroll refreshes all offers, including this draft. Changing your deck does not reroll the cards.
+**Open Draft** compares three offers, their solo scores and the strongest available partner in each lead order. Hover over your deck to preview a change, then click to select a target. The best pair shown uses your current circuit with fresh part memory and installed cores. It ignores the next station's rules and assumes both cells are available. Two offers are chosen to match your deck when stock rolls.
 
-Hover a blueprint or **+1 energy** to compare it against the original clearing shot. These replays are independent of subsequent purchases and last until the next deal or reload. The supply counter shows the next order. In round six, produce four outputs or a single pulse worth at least 200 before Focus. If your deck has no Inverse for round seven, look for a mixed link order or a spare-energy target.
+**After rounds 1, 3 and 6** the first draft gets a guarantee. Pay $3 to add or replace at full value, or **Splice** for free. To splice, choose an offer and then a cell in your deck with a different trait. Your cell takes the offered trait, losing two magnitude down to a minimum of one. Inverse makes it negative. The resulting cell starts in your next hand. Rerolling changes all offers and preserves an unused guarantee. It cannot award a second one. Removing the marked cell forfeits the guarantee.
+
+![Seed 9 draft comparing Gold 11 with a free change to Gold 7](docs/Draft.png)
+
+Try **seed 38** for Tap, Fuse and Salvage in the first shop. **Seed 17** offers Bus, Relay and Twin 3. On seed 9 the first shop can turn Plain 9 into Gold 7. Look at the blue outlines on hover. Gold 7 can link with Gold 5, Plain 7 or Inverse −7. Buying Gold 11 instead gives higher solo output and only one partner. Watch **Next** on the board to plan a link or redraw.
+
+**Try a small cell through Tap** to get double Live (+4 on each paid hit). A Fuse burns for ×6 on an ordinary signal, but spends Live to survive at ×2, or ×3 for double Live. A single input of magnitude five or less stays in hand with Flywheel and at least three energy left. Return Path keeps your linked partner when a copy triggers a paid part. Look for KEEP before firing.
+
+Hover a blueprint or **+1 energy** to compare it against the original clearing shot. These replays are independent of subsequent purchases and last until the next deal or reload. The supply counter shows the next order. In round six, produce four outputs or a single pulse worth at least 200 before Focus. Rounds seven and eight inspect your first shot. Meet the order to score in full. Otherwise only the portion above half the quota is halved. Later shots score normally and can still earn the order. In seven, play an Inverse or link different traits. A deck with neither option can keep three energy instead. In eight, spend all your energy.
 
 **Remove** normally costs $2. Hover it to check opening odds, lost links, reserve and Thin Film energy. For a specific cell, going from ten to nine cells improves the chance from 50% to about 56%. At the five-cell minimum you always draw the entire deck, leaving no reserve for redraws.
 
@@ -74,7 +82,7 @@ Hover a blueprint or **+1 energy** to compare it against the original clearing s
 | Undo layout edits since firing | Z |
 | Select or replace a cell | 1–5 or click, R redraws once per round if the pile has cells |
 | Link or unlink | Right-click, click the blue link label or Shift+1–5. Esc clears the link. |
-| Inspect draw pile | Click Pile or switch views in Tab. Cards are sorted to hide draw order. |
+| Inspect draw pile | Click Next or switch views in Tab. The top cell is visible on the board. The pile lists remaining cells in sorted order. |
 | Fire or skip playback | Space or Enter |
 | Preview / previous shot | P / L. Use wheel or arrows to page through events |
 | Guide / collection | F1 / Tab |
@@ -84,7 +92,7 @@ Hover a blueprint or **+1 energy** to compare it against the original clearing s
 | Leave shop | Route Grid or Enter. Select a lit station with the mouse, ↑ / ↓ or its displayed number, then Connect or Enter |
 | Replay a seed | New Run, then Retry Seed or type up to eight digits and click Play Seed |
 
-The single autosave lives at `user://shift-v1.json` (normally `%APPDATA%\Godot\app_userdata\Chain Reaction\shift-v1.json`). The game writes settled actions via a temporary file and resumes on launch. Firing commits the result before animation. The file name stays the same for older saves. Version 2 preserves existing round-two contracts and assigns stable Jitter identities. Future shots use the updated balance. The last trace, undo history, highlighted cell and presentation preferences are session state. Starting a fresh run replaces the save.
+The single autosave lives at `user://shift-v1.json` (normally `%APPDATA%\Godot\app_userdata\Chain Reaction\shift-v1.json`). The game writes settled actions via a temporary file and resumes on launch. Firing commits the result before animation. The file name stays the same for older saves. Version 2 preserves existing round-two contracts and assigns stable Jitter identities. Future shots use the updated balance. Existing saves already in a shop receive the new draft benefit at the next eligible shop. The last trace, undo history, highlighted cell and presentation preferences are session state. Starting a fresh run replaces the save.
 
 ## Verification and experiments
 
@@ -93,6 +101,8 @@ These PowerShell commands use the same local SDK selection as Play.cmd.
 ```powershell
 .\Play.cmd test
 .\Play.cmd audit
+.\Play.cmd lab study 1000 1
+.\Play.cmd lab exposure 2500 170001
 .\Play.cmd lab trace 27 general
 .\Play.cmd lab runs 1000 1
 .\Play.cmd lab hands 1000 1
@@ -111,4 +121,4 @@ The scene audit simulates inputs on an isolated run and covers both endings. For
 & 'C:\Godot\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe' --path . --audio-driver Dummy -- --audit
 ```
 
-The standalone projects in [Logic](Logic), [Lab](Lab) and [Tests](Tests) have no Godot dependency. See [game design](docs/Design.md), [rules and extension guide](docs/Engineering.md) and [results and prioritized backlog](docs/Report.md).
+The standalone projects in [Logic](Logic), [Lab](Lab) and [Tests](Tests) have no Godot dependency. See [game design](docs/Design.md), [rules and extension guide](docs/Engineering.md), [gameplay report and prioritized backlog](docs/GameplayPass.md), [study method](docs/Study.md) and [detailed results](docs/StudyResults.md).

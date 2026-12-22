@@ -1,5 +1,7 @@
 # Chain Reaction prototype report
 
+Historical snapshot through the previous balance pass. See the [current gameplay report](GameplayPass.md) for updated rules, evidence and priorities.
+
 ## What shipped
 
 A nine-round Windows prototype built in Godot 4.8 .NET with six input traits, 16 parts, 12 blueprints, six permanent core options, three bosses, eight supply counters, a seeded grid and one local autosave. The game includes input links, a choice of three cells per draft, deck edits, rerolls, drag and click construction, undo, exact shot and placement previews, an event ledger, playback speed settings, victory and defeat summaries, and seed replay.
