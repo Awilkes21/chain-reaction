@@ -4,7 +4,7 @@ using static Circuit.Part;
 
 if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep"))
 {
-    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed]  |  runs [count] [seed]  |  sweep [count] [seed]");
+    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open]  |  runs [count] [seed]  |  sweep [count] [seed]");
     return;
 }
 int n = args.Length >= 2 ? int.Parse(args[1]) : 100;
@@ -14,7 +14,7 @@ if (args[0] == "sweep") Sweep(n, start);
 else if (args[0] == "trace") Play((uint)n, args.ElementAtOrDefault(2) ?? "general", true);
 else
 {
-    foreach (string bot in new[] { "fixed", "general", "pulse", "swarm", "power" })
+    foreach (string bot in new[] { "fixed", "general", "pulse", "swarm", "power", "solo", "open" })
     {
         int[] clears = new int[Run.Rounds.Length];
         var scores = new List<long>();
@@ -57,7 +57,9 @@ static void Sweep(int n, uint seed)
         }
         var plans = Catalog.Prints.Keys.ToArray();
         d.Shuffle(plans);
-        var s = new Shot(board, new(1 + d.Pick(15), (Trait)d.Pick(6)), d.Pick(2), 5 + d.Pick(11),
+        var trait = (Trait)d.Pick(6);
+        int value = (1+d.Pick(15)) * (trait == Trait.Inverse ? -1 : 1);
+        var s = new Shot(board, new(value, trait), d.Pick(2), 5 + d.Pick(11),
             d.Next(), plans[..d.Pick(8)], (TestLoad)d.Pick(4));
         var r = Engine.Run(s);
         if (r.Energy is < 0 or > Engine.MaxEnergy || r.Score != r.Events.Sum(e => e.Points) ||
@@ -81,7 +83,8 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
     var g = new Run(seed);
     var d = new Circuit.Dice(seed + 4096);
     var s = g.S;
-    g.Swap(12, 8);
+    if (bot != "solo") g.Swap(12, 8);
+    else g.Swap(13, 2);
     while (g.Playing)
     {
         if (bot != "fixed")
@@ -93,7 +96,7 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
             for (int j = 0; j < (s.Used == 0 ? 70 : 20); j++)
             {
                 int a = d.Pick(20);
-                if (best.At(a) == null) continue;
+                if (best.At(a) == null || bot == "solo" && best.At(a)!.Kind == Fork) continue;
                 var candidate = best.Swap(a, d.Pick(12));
                 if (d.Pick(4) == 0)
                 {
@@ -124,8 +127,12 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
         {
             if (bot != "fixed")
             {
+                if (trace) Console.WriteLine("Stock " + string.Join(", ", s.Stock.Select(o => o!.Part?.ToString() ?? o.Plan?.ToString() ?? o.Cell!.Value.ToString())));
                 int Rank(Offer o) => (bot, o.Part, o.Plan) switch
                 {
+                    ("open", _, _) => 1,
+                    ("solo", Fork or Relay or Bus, _) or ("solo", _, Plan.Chorus or Plan.Aftershock or Plan.Tripwire) => 0,
+                    ("solo", Gain or Gate or Turbine or Lens or Part.Dice or Dynamo, _) => 12,
                     ("swarm", Fork or Relay or Dynamo, _) or ("swarm", _, Plan.Chorus or Plan.Aftershock or Plan.Return or Plan.Tripwire) => 12,
                     ("power", Turbine or Dynamo or Gate, _) or ("power", _, Plan.Ground or Plan.Flywheel or Plan.Dividend) => 12,
                     ("pulse", Gain or Gate or Lens or Part.Dice, _) or ("pulse", _, Plan.Echo or Plan.Legacy) => 12,

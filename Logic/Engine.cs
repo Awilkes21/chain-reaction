@@ -1,6 +1,6 @@
 namespace Circuit;
 
-public enum ActionKind { Input, Travel, Hit, Merge, Bypass, Copy, Burn, Blueprint, Limit, Output, Bonus }
+public enum ActionKind { Input, Travel, Hit, Merge, Bypass, Copy, Burn, Blueprint, Limit, Output, Focus, Bonus }
 public readonly record struct PulseEvent(ActionKind Kind, int Slot, long Before, long After, int Energy,
     int From = -1, Part? Part = null, Plan? Plan = null, long Points = 0, int Generation = 0);
 
@@ -202,6 +202,12 @@ public static class Engine
         {
             score += value;
             log.Add(new(ActionKind.Bonus, Slots + 2, 0, value, energy, Plan: plan, Points: value));
+        }
+        if (outputs == 1 && score > 0)
+        {
+            long extra = energy >= 5 ? score : score / 2;
+            log.Add(new(ActionKind.Focus, Slots + 2, score, score + extra, energy, Points: extra));
+            score += extra;
         }
         if (Has(Plan.Chorus) && tracks == 3) Bonus(Plan.Chorus, 10 * positive);
         if (Has(Plan.Ground) && energy == 0) Bonus(Plan.Ground, score / 2);
