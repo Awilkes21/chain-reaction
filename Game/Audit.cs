@@ -247,6 +247,8 @@ public partial class Machine
             await Frame();
             Tap(368, 288);
             await Snap("draftCompare");
+            await Inspect(1127, 505, "draftHover");
+            if (deckIndex != 8 || S.Primed != null) throw new Exception("Hover changed draft selection");
             await Inspect(1178, 717, "splice");
             var spliced = Deck.Splice(S.Cells[8], S.Draft[0].Trait);
             balance = S.Cash;

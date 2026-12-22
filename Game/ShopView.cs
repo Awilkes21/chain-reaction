@@ -205,38 +205,46 @@ public partial class Machine
         }
         Text(234, 445, $"YOUR DECK    /    {S.Cells.Count} CELLS", 19, Milk, 338, mono);
         var pick = S.Draft[draftIndex];
-        var old = S.Cells[deckIndex];
+        // Compare on hover. Only a click changes the slot used at checkout.
+        static Rect2 TargetBox(int i) => new(235 + i % 12 * 95, 489 + i / 12 * 70, 81, 55);
+        int target = deckIndex;
+        for (int i = 0; i < S.Cells.Count; i++)
+            if (Over(TargetBox(i))) { target = i; break; }
+        bool preview = target != deckIndex;
+        var old = S.Cells[target];
+        int before = Deck.Links(S.Cells, old, target);
         var tuned = Deck.Splice(old, pick.Trait);
-        bool checkingSplice = splice && Over(new(1000, 621, 362, 140));
-        Text(560, 445, checkingSplice ? "Blue outlines match the splice result. Orange marks your target." :
-            "Blue outlines match the draft. Orange marks your target.", 18, Sky, 804);
+        bool checkingSplice = splice && old.Trait != pick.Trait && (preview || Over(new(1000, 621, 362, 140)));
+        string instruction = preview ? $"Previewing {old.Trait} {old.Value}. Click to select." : "Hover to compare. Click to select.";
+        Text(560, 445, instruction + (checkingSplice ? " Blue matches the splice." : " Blue matches the draft."), 18, Sky, 804);
         for (int i = 0; i < S.Cells.Count; i++)
         {
             var c = S.Cells[i];
-            float x = 235 + i % 12 * 95, y = 489 + i / 12 * 70;
-            var box = new Rect2(x, y, 81, 55);
+            var box = TargetBox(i);
+            float x = box.Position.X, y = box.Position.Y;
             Bevel(box, Over(box) ? Milk : Tint(c.Trait));
             Mid(x + 3, y + 2, 75, c.Value.ToString(), 25, Ink, mono);
             Mid(x + 3, y + 31, 75, c.Trait.ToString(), 15, Ink);
-            if (i == deckIndex || (checkingSplice ? tuned : pick).LinksWith(c)) Rim(box.Grow(4), i == deckIndex ? Orange : Sky, 3);
-            Register(box, Cmd.Deck, i, c.Trait.Describe());
+            if (i == target) Rim(box.Grow(4), preview ? Milk : Orange, 3);
+            else if ((checkingSplice ? tuned : pick).LinksWith(c)) Rim(box.Grow(4), Sky, 3);
+            Register(box, Cmd.Deck, i);
         }
-        int keep = Deck.Links(S.Cells, pick, deckIndex);
+        int keep = Deck.Links(S.Cells, pick, target);
         bool losesInverse = old.Trait == Trait.Inverse && pick.Trait != Trait.Inverse && S.Cells.Count(c => c.Trait == Trait.Inverse) == 1;
         Text(236, 620, S.Cells.Count >= Shop.MaxDeck ? "Deck full" : $"{S.Cells.Count + 1} cells    /    {S.Cells.Count + 1 - Run.HandSize} reserve", 18, Pale, 353);
         if (S.Cells.Count < Shop.MaxDeck) Text(236, 643, $"Solo {Num(Solo(pick, true))}    /    {Partners(Deck.Links(S.Cells, pick))}", 18, Sky, 353);
         if (S.Cells.Count < Shop.MaxDeck) DrawPair(236, pick);
         Text(618, 620, $"{old.Trait} {old.Value}   →   {pick.Trait} {pick.Value}", 18, Milk, 350);
-        DrawPair(618, pick, deckIndex);
-        Text(618, 643, $"Solo {Num(Solo(old))} → {Num(Solo(pick))}   /   {Partners(keep)}", 18, Sky, 350);
+        DrawPair(618, pick, target);
+        Text(618, 643, $"Solo {Num(Solo(old))} → {Num(Solo(pick))}   /   Links {before} → {keep}", 18, Sky, 350);
         Button(236, 691, 360, 64, $"ADD   ${price}", Cmd.Add, color: Ivory, size: 23, enabled: S.Cash >= price && S.Cells.Count < Shop.MaxDeck);
         Button(618, 691, 360, 64, $"REPLACE   ${price}", Cmd.Replace, color: Ivory, size: 23, enabled: S.Cash >= price && old != pick);
         if (splice)
         {
             bool valid = old.Trait != pick.Trait;
-            if (valid) DrawPair(1000, tuned, deckIndex);
+            if (valid) DrawPair(1000, tuned, target);
             Text(1000, 620, valid ? $"{old.Trait} {old.Value}   →   {tuned.Trait} {tuned.Value}" : "Already this trait", 18, Milk, 360);
-            Text(1000, 643, valid ? $"Solo {Num(Solo(old))} → {Num(Solo(tuned))}   /   {Partners(Deck.Links(S.Cells, tuned, deckIndex))}" : "Select a different target", 18, Sky, 360);
+            Text(1000, 643, valid ? $"Solo {Num(Solo(old))} → {Num(Solo(tuned))}   /   Links {before} → {Deck.Links(S.Cells, tuned, target)}" : "Select a different target", 18, Sky, 360);
             Button(1000, 691, 360, 64, "SPLICE   FREE", Cmd.Splice, valid ? "Change this cell’s trait. Its magnitude drops by two, down to one." : "Choose a cell with a different trait.", color: Lime, size: 23, enabled: valid);
         }
         else Wrap(1000, 637, 357, "Free splices after Intake, Brownout and Ratchet.", 19, Pale);
