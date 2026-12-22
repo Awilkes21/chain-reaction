@@ -2,9 +2,9 @@ using Circuit;
 using System.Diagnostics;
 using static Circuit.Part;
 
-if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes" or "forks" or "openings" or "study"))
+if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes" or "forks" or "openings" or "exposure" or "study"))
 {
-    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft|lean|risk|paired|wired|bench|noFork|oneFork|stack]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]  |  routes [count] [seed]  |  forks [count] [seed]  |  openings  |  study [count] [seed] [policy ...]");
+    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft|lean|risk|paired|wired|bench|noFork|oneFork|stack]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]  |  routes [count] [seed]  |  forks [count] [seed]  |  openings  |  exposure [even count] [seed]  |  study [count] [seed] [policy ...]");
     return;
 }
 bool traceMode = args[0] == "trace";
@@ -40,6 +40,7 @@ if (args[0] == "study")
         study.Report(start);
     }
 }
+else if (args[0] == "exposure") Exposure(n, start);
 else if (args[0] == "openings") Openings();
 else if (args[0] == "hands") Hands(n, start);
 else if (args[0] == "sweep") Sweep(n, start);
@@ -232,6 +233,65 @@ static void Sweep(int n, uint seed)
     }
     Array.Sort(scores);
     Console.WriteLine($"{n} boards. Limits {limits}, dry {dry}, longest trace {longest}. Median {scores[n / 2]}, p99 {scores[n * 99 / 100]}, max {max}\n{example}");
+}
+
+// Pair each seed with another seed's opening shop. Only the selected
+// stock changes. Round one, the route grid and every RNG stream stay fixed.
+static void Exposure(int count, uint start)
+{
+    if (count % 2 != 0)
+    {
+        Console.Error.WriteLine("Exposure needs an even number of seeds.");
+        Environment.ExitCode = 2;
+        return;
+    }
+    foreach (string policy in new[] { "rookie", "simple", "reader", "standard", "adaptive" })
+    {
+        int[,] passes = new int[4, 3], changes = new int[4, 3];
+        for (uint i = 0; i < count / 2; i++)
+        {
+            var stock = new Offer?[2][];
+            var draft = new Cell[2][];
+            var original = new bool[2, 3];
+            for (int mode = 0; mode < 4; mode++)
+            {
+                for (int side = 0; side < 2; side++)
+                {
+                    uint seed = start + i + (uint)(side * (count / 2));
+                    var study = new Study(policy);
+                    study.Begin();
+                    var end = Play(seed, "bench", false, (g, _) =>
+                    {
+                        var state = g.S;
+                        if (!g.Shopping || state.Index != 0) return;
+                        if (mode == 0)
+                        {
+                            stock[side] = [.. state.Stock];
+                            draft[side] = [.. state.Draft];
+                            return;
+                        }
+                        if ((mode & 1) != 0) Array.Copy(stock[1 - side], state.Stock, 5);
+                        if ((mode & 2) != 0)
+                        {
+                            state.Stock[5] = stock[1 - side][5];
+                            state.Draft = [.. draft[1 - side]];
+                        }
+                    }, study).S;
+                    if (stock[side] == null) throw new InvalidOperationException("Exposure requires both seeds to clear Intake.");
+                    bool[] cleared = [end.Index >= 2, end.Index >= 3, end.Phase == Phase.Won];
+                    for (int j = 0; j < cleared.Length; j++)
+                    {
+                        if (mode == 0) original[side, j] = cleared[j];
+                        if (cleared[j]) passes[mode, j]++;
+                        if (cleared[j] != original[side, j]) changes[mode, j]++;
+                    }
+                }
+            }
+        }
+        string[] modes = ["original", "hardware", "draft", "both"];
+        for (int mode = 0; mode < modes.Length; mode++)
+            Console.WriteLine($"{policy} {start}+{count} {modes[mode]} R2/R3/win={passes[mode, 0]}/{passes[mode, 1]}/{passes[mode, 2]} changed={changes[mode, 0]}/{changes[mode, 1]}/{changes[mode, 2]}");
+    }
 }
 
 static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure = null, Study? study = null)
