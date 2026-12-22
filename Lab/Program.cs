@@ -2,9 +2,9 @@ using Circuit;
 using System.Diagnostics;
 using static Circuit.Part;
 
-if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes" or "forks" or "openings"))
+if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes" or "forks" or "openings" or "study"))
 {
-    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft|lean|risk|paired|wired|bench|noFork|oneFork|stack]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]  |  routes [count] [seed]  |  forks [count] [seed]  |  openings");
+    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft|lean|risk|paired|wired|bench|noFork|oneFork|stack]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]  |  routes [count] [seed]  |  forks [count] [seed]  |  openings  |  study [count] [seed] [policy ...]");
     return;
 }
 bool traceMode = args[0] == "trace";
@@ -20,7 +20,21 @@ if (args.Length > 1 && (traceMode ? !uint.TryParse(args[1], out start) :
     return;
 }
 var clock = Stopwatch.StartNew();
-if (args[0] == "openings") Openings();
+if (args[0] == "study")
+{
+    string[] policies = args.Length > 3 ? args[3..] : Study.Policies;
+    foreach (string policy in policies)
+    {
+        var study = new Study(policy);
+        for (uint i = 0; i < n; i++)
+        {
+            study.Begin();
+            study.End(Play(start + i, "bench", false, study: study));
+        }
+        study.Report(start);
+    }
+}
+else if (args[0] == "openings") Openings();
 else if (args[0] == "hands") Hands(n, start);
 else if (args[0] == "sweep") Sweep(n, start);
 else if (args[0] == "trace") Play(start, args.ElementAtOrDefault(2) ?? "general", true);
@@ -214,7 +228,7 @@ static void Sweep(int n, uint seed)
     Console.WriteLine($"{n} boards. Limits {limits}, dry {dry}, longest trace {longest}. Median {scores[n / 2]}, p99 {scores[n * 99 / 100]}, max {max}\n{example}");
 }
 
-static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure = null)
+static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure = null, Study? study = null)
 {
     var g = new Run(seed);
     var d = new Circuit.Dice(seed + 4096);
@@ -223,6 +237,7 @@ static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure 
     bool compare = bot is "bench" or "noFork" or "oneFork" or "stack";
     if (!compare && bot != "solo") g.Swap(12, 8);
     if (bot == "solo") g.Swap(13, 2);
+    int depth = study?.Depth ?? 70;
     while (g.Playing)
     {
         if (bot != "fixed")
@@ -231,7 +246,7 @@ static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure 
             var best = s.Rack;
             int choice = Enumerable.Range(0, s.Hand.Count).MaxBy(i => g.Preview(i).Score);
             var value = g.Preview(choice).Score;
-            for (int j = 0; j < (s.Used == 0 ? 70 : 20); j++)
+            for (int j = 0; j < (s.Used == 0 ? depth : depth * 2 / 7); j++)
             {
                 int a = d.Pick(20);
                 if (best.At(a) == null || (bot is "solo" or "noFork") && best.At(a)!.Kind == Fork) continue;
@@ -266,10 +281,13 @@ static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure 
                     (index, partner, bestScore) = (a, b, score);
                 }
         }
+        study?.Consider(g, ref index, ref partner);
         if (trace && s.Used == 0) Console.WriteLine($"{g.Current.Name}  /  {g.Cores}  /  {s.Cells.Count} cells");
         if (trace && partner is int link) Console.WriteLine($"Link with {s.Hand[link]}");
         if (trace) Console.WriteLine($"\nRound {s.Index + 1} / shot {s.Used + 1}  {s.Hand[index]}   {string.Join(" ", s.Rack.Board.Select(c => c == null ? "." : c.Kind + (c.Cross ? "/" : "")))}");
+        study?.BeforeShot(g, index, partner);
         var result = g.Fire(index, partner);
+        study?.AfterShot(g, result);
         measure?.Invoke(g, result);
         if (trace)
         {
@@ -295,6 +313,7 @@ static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure 
 
             if (bot != "fixed")
             {
+                study?.Stock(g);
                 if (trace) Console.WriteLine("Stock " + string.Join(", ", s.Stock.Select(o => o!.Part?.ToString() ?? o.Plan?.ToString() ?? o.Cell!.Value.ToString())));
                 while (g.Price(Service.Trim) == 0 || (bot == "lean" && s.Cells.Count > 6 && s.Cash >= 7))
                 {
@@ -303,9 +322,10 @@ static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure 
                     if (boost && g.Price(Service.Boost) != 0) break;
                     int target = boost ? Enumerable.Range(0, s.Cells.Count).Where(i => Math.Abs(s.Cells[i].Value) < 30).OrderByDescending(i => s.Cells[i].Value).FirstOrDefault(-1) : drop;
                     if (!g.ServiceCell(boost ? Service.Boost : Service.Trim, target)) break;
+                    study?.Service(boost ? Service.Boost : Service.Trim);
                     if (trace) Console.WriteLine($"{(boost ? "Boost" : "Cut")} #{target}");
                 }
-                int Rank(Offer o) => (bot, o.Part, o.Plan) switch
+                int Rank(Offer o) => study?.Priority(g, o) ?? (bot, o.Part, o.Plan) switch
                 {
                     ("stack", Fork, _) => 15,
                     ("open", _, _) => 1,
@@ -321,7 +341,8 @@ static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure 
                     _ when o.Cell is { Value: > 8 } => 5,
                     _ => 0
                 };
-                for (int j = 0; j < 3; j++)
+                int used = study?.Purchase(g) ?? 0;
+                for (int j = used; j < 3; j++)
                 {
                     // Reserve the second purchase for a compatible cell when affordable.
                     if (bot is "draft" or "paired" && j == 1 && s.Draft.Length > 0 && s.Cash >= 3)
@@ -340,13 +361,20 @@ static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure 
                         }
                     }
                     var id = Enumerable.Range(0, 6).Where(i => s.Stock[i] is Offer item &&
-                        (item.Part != Fork || bot is not ("oneFork" or "noFork" or "solo")) && (Rank(item) > 0 || g.Price(item) == 0) && g.Price(item) <= s.Cash)
+                        study?.Skip(g, i) != true && (item.Part != Fork || bot is not ("oneFork" or "noFork" or "solo")) && (Rank(item) > 0 || g.Price(item) == 0) && g.Price(item) <= s.Cash)
                         .OrderByDescending(i => Rank(s.Stock[i]!) + (g.Price(s.Stock[i]!) == 0 ? 20 : 0)).FirstOrDefault(-1);
-                    if (id >= 0 && g.Buy(id)) { if (trace) Console.WriteLine($"Buy {id}"); continue; }
+                    if (id >= 0 && s.Stock[id] is Offer take && g.Buy(id))
+                    {
+                        study?.Bought(take);
+                        if (trace) Console.WriteLine($"Buy {id}");
+                        continue;
+                    }
                     if (s.Capacity < 10 && g.ServiceCell(Service.Expand, 0)) continue;
                     if (s.Cash < 5 || !g.Reroll()) break;
+                    study?.Stock(g);
                 }
             }
+            study?.Leave(g);
             if (!g.Next(destination.Lane)) throw new Exception(g.Error);
         }
     }
