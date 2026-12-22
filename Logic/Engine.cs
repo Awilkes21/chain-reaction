@@ -1,0 +1,211 @@
+namespace Circuit;
+
+public enum ActionKind { Input, Travel, Hit, Merge, Bypass, Copy, Burn, Blueprint, Limit, Output, Bonus }
+public readonly record struct PulseEvent(ActionKind Kind, int Slot, long Before, long After, int Energy,
+    int From = -1, Part? Part = null, Plan? Plan = null, long Points = 0, int Generation = 0);
+
+public sealed record Shot(Chip?[] Board, Cell Cell, int Track = 0, int Energy = 7,
+    uint Seed = 0, Plan[]? Plans = null, TestLoad Load = TestLoad.Normal);
+
+public sealed record Result(Chip?[] Board, List<PulseEvent> Events, long Score, int Energy,
+    int Cash, int Hits, int Outputs, int Bypasses, bool Limited);
+
+public static class Engine
+{
+    public const int Columns = 6, Slots = Columns * 2, MaxSignals = 32, MaxHits = 96, MaxEnergy = 24;
+    public const long Ceiling = 999_999_999;
+    private readonly record struct Arrival(Signal Signal, int From);
+
+    public static bool Valid(Chip? chip) => chip is null ||
+        (Catalog.Parts.ContainsKey(chip.Kind) && chip.Hits is >= 0 and <= 1000
+         && chip.Memory is >= -Ceiling and <= Ceiling && !(chip.Cross && chip.Kind == Part.Fork));
+
+    public static Result Run(Shot shot)
+    {
+        var plans = shot.Plans ?? [];
+        if (shot.Board.Length != Slots || shot.Board.Any(c => !Valid(c)) ||
+            shot.Track is < 0 or > 1 || shot.Energy is < 0 or > MaxEnergy ||
+            !Enum.IsDefined(shot.Load) || !Enum.IsDefined(shot.Cell.Trait) ||
+            plans.Distinct().Count() != plans.Length || plans.Any(p => !Catalog.Prints.ContainsKey(p)))
+            throw new ArgumentException("Invalid machine, cell, load, energy or blueprints.");
+
+        bool Has(Plan plan) => plans.Contains(plan);
+        var rack = (Chip?[])shot.Board.Clone();
+        var log = new List<PulseEvent>(48);
+        var cell = shot.Cell;
+        int energy = Math.Min(MaxEnergy, shot.Energy + (cell.Trait == Trait.Charged ? 3 : 0));
+        int cash = cell.Trait == Trait.Gold ? 2 : 0;
+        int hits = 0, bypass = 0, outputs = 0, positive = 0, tracks = 0, created = 1;
+        bool limited = false, tripped = false, aftershock = false, echoed = false;
+        long score = 0;
+
+        void MarkLimit(int slot, long before, long after)
+        {
+            limited = true;
+            log.Add(new(ActionKind.Limit, slot, before, after, energy));
+        }
+        long Bound(long v, int slot)
+        {
+            var bounded = Math.Clamp(v, -Ceiling, Ceiling);
+            if (bounded != v) MarkLimit(slot, v, bounded);
+            return bounded;
+        }
+        void Print(Plan plan, int slot, long before, long after) =>
+            log.Add(new(ActionKind.Blueprint, slot, before, after, energy, Plan: plan));
+
+        List<Arrival>[] queue = [[], []];
+        var input = new Signal(Bound(cell.Value, -1), cell.Trait);
+        log.Add(new(ActionKind.Input, shot.Track - 2, cell.Value, input.Value, energy));
+        queue[shot.Track].Add(new(input, shot.Track - 2));
+        if (cell.Trait == Trait.Twin)
+        {
+            queue[1 - shot.Track].Add(new(input.Copy(), -1 - shot.Track));
+            created++;
+        }
+
+        // Only the next column can receive work. Free hits never reschedule themselves.
+        for (int col = 0; col <= Columns; col++)
+        {
+            List<Arrival>[] next = [[], []];
+            for (int lane = 0; lane <= 1; lane++)
+            {
+                int slot = col * 2 + lane, local = 0;
+                var arrivals = queue[lane];
+                if (arrivals.Count == 0) continue;
+                foreach (var a in arrivals)
+                    log.Add(new(ActionKind.Travel, slot, a.Signal.Value, a.Signal.Value, energy,
+                        a.From, Generation: a.Signal.Generation));
+
+                if (col == Columns)
+                {
+                    foreach (var a in arrivals)
+                    {
+                        long v = a.Signal.Value;
+                        long points = Math.Max(0, v);
+                        if (v < 0 && Has(Plan.Polarity))
+                        {
+                            points = -v * 2;
+                            Print(Plan.Polarity, slot, v, points);
+                        }
+                        if (shot.Load == TestLoad.Limiter && points > 70) points = 70 + (points - 70) / 2;
+                        if (points > 0) { positive++; tracks |= 1 << lane; }
+                        outputs++;
+                        score += points;
+                        log.Add(new(ActionKind.Output, slot, v, points, energy, Points: points,
+                            Generation: a.Signal.Generation));
+                    }
+                    continue;
+                }
+
+                for (int i = 0; i < arrivals.Count; i++)
+                {
+                    var s = arrivals[i].Signal;
+                    var chip = rack[slot];
+                    int destination = chip?.Cross == true ? 1 - lane : lane;
+                    if (chip != null)
+                    {
+                        var spec = Catalog.Parts[chip.Kind];
+                        bool retrofit = Has(Plan.Legacy);
+                        int price = spec.Cost + (local > 0 && shot.Load == TestLoad.Friction ? 1 : 0)
+                            - (retrofit && chip.Kind == Part.Gain ? 1 : 0);
+                        if (energy < price || hits >= MaxHits)
+                        {
+                            if (hits >= MaxHits && !limited) MarkLimit(slot, hits, hits);
+                            bypass++;
+                            log.Add(new(ActionKind.Bypass, slot, s.Value, s.Value, energy, Part: chip.Kind));
+                        }
+                        else
+                        {
+                            if (spec.Joins && arrivals.Count > 1)
+                            {
+                                long sum = arrivals.Sum(a => a.Signal.Value);
+                                s = s with { Value = Bound(sum + 6L * (arrivals.Count - 1), slot) };
+                                log.Add(new(ActionKind.Merge, slot, sum, s.Value, energy, Part: chip.Kind));
+                                i = arrivals.Count - 1;
+                            }
+                            energy -= price;
+                            bool echo = !echoed && Has(Plan.Echo) && chip.Kind != Part.Fuse;
+                            echoed |= echo;
+                            for (int pass = 0; pass <= (echo ? 1 : 0); pass++)
+                            {
+                                if (hits == MaxHits) { MarkLimit(slot, hits, hits); break; }
+                                if (pass == 1) Print(Plan.Echo, slot, s.Value, s.Value);
+                                long before = s.Value;
+                                var dice = new Dice(shot.Seed + (uint)col);
+                                var fx = spec.Fire(new Contact(s, chip, energy, dice.Pick(4)));
+                                energy = Math.Min(MaxEnergy, energy + fx.Supply);
+                                long v = fx.Value;
+                                if (s.Trait == Trait.Live && price > 0 && pass == 0) v += 2;
+                                if (retrofit && chip.Kind == Part.Bias)
+                                {
+                                    Print(Plan.Legacy, slot, v, v + plans.Length * 2);
+                                    v += plans.Length * 2;
+                                }
+                                if (Has(Plan.Ramp) && hits > 0)
+                                {
+                                    Print(Plan.Ramp, slot, v, v + hits);
+                                    v += hits;
+                                }
+                                if (Has(Plan.Return) && s.Generation > 0 && price > 0 && pass == 0)
+                                {
+                                    energy = Math.Min(MaxEnergy, energy + 1);
+                                    Print(Plan.Return, slot, energy - 1, energy);
+                                }
+                                hits++;
+                                local++;
+                                chip = chip with { Hits = chip.Hits + 1, Memory = Bound(fx.Memory, slot) };
+                                rack[slot] = fx.Burn ? null : chip;
+                                s = s with { Value = Bound(v, slot), Trait = fx.Convert ?? s.Trait };
+                                log.Add(new(ActionKind.Hit, slot, before, s.Value, energy,
+                                    Part: chip.Kind, Generation: s.Generation));
+                                if (fx.Burn)
+                                {
+                                    log.Add(new(ActionKind.Burn, slot, s.Value, s.Value, energy, Part: chip.Kind));
+                                    if (Has(Plan.Salvage))
+                                    {
+                                        cash += 3;
+                                        energy = Math.Min(MaxEnergy, energy + 4);
+                                        Print(Plan.Salvage, slot, 3, 3);
+                                    }
+                                }
+
+                                void Copy(int target, Plan? plan = null)
+                                {
+                                    if (created >= MaxSignals) { MarkLimit(slot, created, created); return; }
+                                    created++;
+                                    next[target].Add(new(s.Copy(), slot));
+                                    log.Add(new(ActionKind.Copy, slot, s.Value, s.Value, energy,
+                                        Part: chip.Kind, Plan: plan, Generation: s.Generation + 1));
+                                }
+
+                                if (fx.Split) Copy(1 - lane);
+                                if (!tripped && s.Value >= 36 && Has(Plan.Tripwire))
+                                {
+                                    tripped = true;
+                                    Copy(1 - destination, Plan.Tripwire);
+                                }
+                                if (!aftershock && s.Generation > 0 && Has(Plan.Aftershock))
+                                {
+                                    aftershock = true;
+                                    Copy(destination, Plan.Aftershock);
+                                }
+                            }
+                        }
+                    }
+                    next[destination].Add(new(s, slot));
+                }
+            }
+            queue = next;
+        }
+
+        void Bonus(Plan plan, long value)
+        {
+            score += value;
+            log.Add(new(ActionKind.Bonus, Slots + 2, 0, value, energy, Plan: plan, Points: value));
+        }
+        if (Has(Plan.Chorus) && tracks == 3) Bonus(Plan.Chorus, 10 * positive);
+        if (Has(Plan.Ground) && energy == 0) Bonus(Plan.Ground, score / 2);
+        if (Has(Plan.Dividend) && energy >= 3) { cash += 2; Print(Plan.Dividend, Slots + 2, 2, 2); }
+        return new(rack, log, score, energy, cash, hits, outputs, bypass, limited);
+    }
+}

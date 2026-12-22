@@ -1,0 +1,47 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Circuit;
+
+public static class Saves
+{
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        Converters = { new JsonStringEnumConverter() }, RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true
+    };
+
+    public static string Encode(Run run) => JsonSerializer.Serialize(run.S, Options);
+
+    public static Run Decode(string json)
+    {
+        State s = JsonSerializer.Deserialize<State>(json, Options) ?? throw new InvalidDataException();
+        if (s.Version != 1 || !Enum.IsDefined(s.Phase) || (uint)s.Index >= Run.Rounds.Length ||
+            (uint)s.Used > Run.Shots || s.Capacity is < 7 or > Shop.MaxCapacity ||
+            (uint)s.Carry > 4 || (uint)s.Cash > 10000 || (uint)s.Rerolls > 1024 ||
+            s.Points < 0 || s.Total < s.Points || s.Total > 10_000_000_000_000 ||
+            s.Cells.Count is < Run.HandSize or > Shop.MaxDeck || s.Pile.Count > Shop.MaxDeck ||
+            s.Hand.Count > Run.HandSize || !s.Cells.Concat(s.Hand).Concat(s.Pile).All(Deck.Valid) ||
+            s.Plans.Any(p => !Enum.IsDefined(p)) || s.Plans.Distinct().Count() != s.Plans.Count ||
+            !s.Rack.Valid()) throw new InvalidDataException("Corrupt or incompatible save.");
+
+        bool cleared = s.Points >= Run.Rounds[s.Index].Quota;
+        bool last = s.Index == Run.Rounds.Length - 1;
+        if (s.Phase != (cleared ? (last ? Phase.Won : Phase.Shopping)
+                : s.Used == Run.Shots ? Phase.Lost : Phase.Playing) ||
+            (s.Phase == Phase.Playing && s.Hand.Count == 0) ||
+            s.Stock.Length != (s.Phase == Phase.Shopping ? 6 : 0) ||
+            s.Stock.OfType<Offer>().Any(o => o.Price is < 1 or > 20 ||
+                (o.Cell != null ? 1 : 0) + (o.Part != null ? 1 : 0) + (o.Plan != null ? 1 : 0) != 1 ||
+                o.Part is Part p && !Enum.IsDefined(p) ||
+                o.Plan is Plan bp && (!Enum.IsDefined(bp) || s.Plans.Contains(bp)) ||
+                o.Cell is Cell cell && !Deck.Valid(cell))) throw new InvalidDataException("Invalid run phase.");
+        return new(s);
+    }
+
+    public static void Write(Run run, string path)
+    {
+        File.WriteAllText(path + ".tmp", Encode(run));
+        File.Move(path + ".tmp", path, true);
+    }
+}

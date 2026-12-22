@@ -1,0 +1,131 @@
+namespace Circuit;
+
+public enum Part
+{
+    Bias, Gain, Fork, Bus, Dynamo, Coil, Vault, Gate, Rectifier, Delay,
+    Dice, Turbine, Fuse, Relay, Lens, Tap
+}
+
+public enum Trait { Plain, Charged, Twin, Inverse, Gold, Live }
+public enum Plan
+{
+    Chorus, Echo, Flywheel, Tripwire, Ground, Polarity, Aftershock, Salvage,
+    Ramp, Legacy, Return, Dividend
+}
+public enum TestLoad { Normal, Sag, Friction, Limiter }
+
+public readonly record struct Cell(int Value, Trait Trait = Trait.Plain);
+public sealed record Chip(Part Kind, bool Cross = false, int Hits = 0, long Memory = 0);
+public readonly record struct Signal(long Value, Trait Trait, int Generation = 0)
+{
+    public Signal Copy() => this with { Generation = Generation + 1 };
+}
+
+// Effects describe one paid activation. Routing, limits and scheduling belong to the engine.
+public readonly record struct Contact(Signal Signal, Chip Chip, int Energy, int Roll)
+{
+    public long V => Signal.Value;
+    public long Stored => Chip.Memory;
+}
+
+public readonly record struct Effect(long Value, int Supply = 0, long Memory = 0,
+    bool Split = false, bool Burn = false, Trait? Convert = null);
+
+public sealed record Spec(string Name, string Mark, int Cost, int Price, string Detail,
+    Func<Contact, Effect> Fire, bool Joins = false);
+public sealed record Print(string Name, string Detail);
+
+public static class Catalog
+{
+    public static readonly IReadOnlyDictionary<Part, Spec> Parts = new Dictionary<Part, Spec>
+    {
+        [Part.Bias] = new("Bias", "+4", 1, 3, "Add 4 to each arrival.", c => new(c.V + 4)),
+        [Part.Gain] = new("Gain", "×2", 2, 5, "Double the signal.", c => new(c.V * 2)),
+        [Part.Fork] = new("Fork", "1:2", 2, 5, "Send a full copy to the other track. Both continue.",
+            c => new(c.V, Split: true)),
+        [Part.Bus] = new("Bus", "SUM", 1, 4, "Sum all arrivals here into one. Add 6 per extra arrival.",
+            c => new(c.V), Joins: true),
+        [Part.Dynamo] = new("Dynamo", "+3E", 0, 4, "Generate 3 energy. Subtract 2 from the signal.",
+            c => new(c.V - 2, Supply: 3)),
+        [Part.Coil] = new("Coil", "+N", 1, 4, "Add 3, then 6, then 9 and so on. Counts hits this round.",
+            c => new(c.V + (c.Chip.Hits + 1) * 3L)),
+        [Part.Vault] = new("Vault", "HOLD", 1, 4, "Store the first input. Add it twice to the next, then reset.",
+            c => c.Chip.Hits % 2 == 0 ? new(c.V, Memory: c.V) : new(c.V + 2 * c.Stored)),
+        [Part.Gate] = new("Even gate", "2N", 1, 4, "Even signals double. Odd signals gain 1 instead.",
+            c => new(c.V % 2 == 0 ? c.V * 2 : c.V + 1)),
+        [Part.Rectifier] = new("Rectifier", "ABS", 1, 3, "Turn negatives positive and triple them. Otherwise add 3.",
+            c => new(c.V < 0 ? -3 * c.V : c.V + 3, Convert: Trait.Plain)),
+        [Part.Delay] = new("Delay", "+PRE", 1, 4, "Add the previous input, then remember this input.",
+            c => new(c.V + c.Stored, Memory: c.V)),
+        [Part.Dice] = new("Jitter", "D4", 2, 4, "Seeded roll per column and shot. ×1, ×1, ×2 or ×4. Check the preview.",
+            c => new(c.V * (c.Roll == 3 ? 4 : c.Roll == 2 ? 2 : 1))),
+        [Part.Turbine] = new("Turbine", "RPM", 2, 5, "Multiply by 1 plus one per 3 energy left after payment. Max ×4.",
+            c => new(c.V * (1 + Math.Min(3, c.Energy / 3)))),
+        [Part.Fuse] = new("Fuse", "×6", 0, 2, "Multiply once by 6 and burn out permanently. Leaves a straight wire.",
+            c => new(c.V * 6, Burn: true)),
+        [Part.Relay] = new("Relay", "COPY", 1, 4, "Triple any copy. Original signals gain 2.",
+            c => new(c.Signal.Generation > 0 ? c.V * 3 : c.V + 2)),
+        [Part.Lens] = new("Lens", "<10", 1, 4, "Triple values from 1 to 9. Otherwise add 1.",
+            c => new(c.V is >= 1 and <= 9 ? c.V * 3 : c.V + 1)),
+        [Part.Tap] = new("Tap", "LIVE", 0, 4, "Make this signal Live. Each later paid part adds 2 after its effect.",
+            c => new(c.V, Convert: Trait.Live))
+    };
+
+    public static readonly IReadOnlyDictionary<Plan, Print> Prints = new Dictionary<Plan, Print>
+    {
+        [Plan.Chorus] = new("Chorus", "If both tracks score, add 10 per positive output pulse."),
+        [Plan.Echo] = new("Echo", "Free second hit on the first working part of every shot. Excludes fuses."),
+        [Plan.Flywheel] = new("Flywheel", "Carry up to 4 spare energy into the next shot this round."),
+        [Plan.Tripwire] = new("Tripwire", "Copy the first signal to reach 36 at a working part onto the other track."),
+        [Plan.Ground] = new("Ground", "End a shot on exactly zero energy to gain half its output score again."),
+        [Plan.Polarity] = new("Polarity", "Negative outputs score double their magnitude."),
+        [Plan.Aftershock] = new("Aftershock", "The first copy to hit a working part each shot makes another copy on its track."),
+        [Plan.Salvage] = new("Salvage", "Earn $3 per fuse burned and restore 4 energy immediately."),
+        [Plan.Ramp] = new("Ramp", "Add 1 per previous hit this shot to every working part's result."),
+        [Plan.Legacy] = new("Retrofit", "Bias adds 2 more per owned blueprint. Gain costs 1 less."),
+        [Plan.Return] = new("Return path", "Recover 1 energy after each paid hit on a copy."),
+        [Plan.Dividend] = new("Dividend", "Earn $2 after a shot with 3 or more energy left.")
+    };
+
+    public static string Describe(this Trait t) => t switch
+    {
+        Trait.Charged => "Start with 3 extra energy.",
+        Trait.Twin => "Also send a copy down the opposite track.",
+        Trait.Inverse => "Starts negative. Negative outputs normally score zero.",
+        Trait.Gold => "Earn $2 when fired.",
+        Trait.Live => "Add 2 after each hit that costs energy.",
+        _ => "A standard signal."
+    };
+
+    public static string Describe(this TestLoad load) => load switch
+    {
+        TestLoad.Sag => "Two less energy per shot.",
+        TestLoad.Friction => "Repeat hits on the same part this shot cost 1 extra.",
+        TestLoad.Limiter => "Each output scores half its excess above 70.",
+        _ => "Standard load."
+    };
+}
+
+// Integer mixer and stable bounded draws. No platform or global random state.
+public struct Dice(uint seed)
+{
+    private uint state = seed;
+
+    public uint Next()
+    {
+        uint z = unchecked(state += 0x9e3779b9u);
+        z = unchecked((z ^ (z >> 16)) * 0x21f0aaadu);
+        z = unchecked((z ^ (z >> 15)) * 0x735a2d97u);
+        return z ^ (z >> 15);
+    }
+
+    public int Pick(int count) => (int)(((ulong)Next() * (uint)count) >> 32);
+    public void Shuffle<T>(IList<T> list)
+    {
+        for (int n = list.Count; n > 1; n--)
+        {
+            var i = Pick(n);
+            (list[i], list[n - 1]) = (list[n - 1], list[i]);
+        }
+    }
+}

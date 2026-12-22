@@ -1,0 +1,281 @@
+namespace Circuit;
+
+public enum Phase { Playing, Shopping, Won, Lost }
+public enum Order { Spare, Parallel, Busy, Big, Exact, Dual, Risk }
+
+public sealed record Round(int Quota, Order Order, TestLoad Load = TestLoad.Normal)
+{
+    public string Request => Order switch
+    {
+        Order.Spare => "Keep 3+ energy", Order.Parallel => "Score on both tracks",
+        Order.Busy => "Make 6+ hits", Order.Big => "Score 100+ on one pulse",
+        Order.Exact => "Use all energy", Order.Dual => "Send 4+ pulses out",
+        _ => "Fire an inverse cell"
+    };
+
+    public bool Filled(Result r, Cell cell) => Order switch
+    {
+        Order.Spare => r.Energy >= 3, Order.Parallel => r.Events.Where(e => e.Kind == ActionKind.Output && e.Points > 0)
+            .Select(e => e.Slot).Distinct().Count() == 2,
+        Order.Busy => r.Hits >= 6, Order.Big => r.Events.Any(e => e.Kind == ActionKind.Output && e.Points >= 100),
+        Order.Exact => r.Energy == 0, Order.Dual => r.Outputs >= 4, _ => cell.Trait == Trait.Inverse
+    };
+}
+
+public sealed record Layout(Chip?[] Board, Chip?[] Bench, int Track)
+{
+    public static Layout Starter()
+    {
+        Chip?[] board = new Chip?[Engine.Slots];
+        board[0] = new(Part.Bias);
+        board[4] = new(Part.Gain);
+        return new(board, [new(Part.Fork), new(Part.Dynamo), null, null, null, null, null, null], 0);
+    }
+
+    public Chip? At(int index) => index < Engine.Slots ? Board[index] : Bench[index - Engine.Slots];
+    public bool Valid() => Board.Length == Engine.Slots && Bench.Length == 8 && Track is 0 or 1
+        && Board.Concat(Bench).All(Engine.Valid);
+
+    public Layout Swap(int a, int b)
+    {
+        var parts = Board.Concat(Bench).ToArray();
+        (parts[a], parts[b]) = (parts[b], parts[a]);
+        return new(parts[..Engine.Slots], parts[Engine.Slots..], Track);
+    }
+}
+
+// Save data contains only settled decisions. Animation and undo are deliberately transient.
+public sealed class State
+{
+    public int Version { get; set; } = 1;
+    public uint Seed { get; set; }
+    public Phase Phase { get; set; }
+    public int Index { get; set; }
+    public int Used { get; set; }
+    public int Cash { get; set; }
+    public int Capacity { get; set; } = 7;
+    public int Carry { get; set; }
+    public int Rerolls { get; set; }
+    public int LastReward { get; set; }
+    public bool Vent { get; set; }
+    public bool Filled { get; set; }
+    public long Points { get; set; }
+    public long Total { get; set; }
+    public long Best { get; set; }
+    public int Fired { get; set; }
+    public int TotalHits { get; set; }
+    public Layout Rack { get; set; } = Layout.Starter();
+    public List<Plan> Plans { get; set; } = [];
+    public List<Cell> Cells { get; set; } = Deck.Starter();
+    public List<Cell> Hand { get; set; } = [];
+    public List<Cell> Pile { get; set; } = [];
+    public Offer?[] Stock { get; set; } = [];
+}
+
+public sealed class Run
+{
+    public static readonly Round[] Rounds =
+    [
+        new(65, Order.Parallel), new(120, Order.Spare), new(150, Order.Exact, TestLoad.Sag),
+        new(235, Order.Busy), new(340, Order.Big), new(470, Order.Dual, TestLoad.Friction),
+        new(660, Order.Risk), new(900, Order.Exact), new(1150, Order.Parallel, TestLoad.Limiter)
+    ];
+
+    public const int Shots = 3, HandSize = 5;
+    public State S { get; }
+    public Round Round => Rounds[S.Index];
+    public int Energy => S.Capacity + S.Carry - (Round.Load == TestLoad.Sag ? 2 : 0);
+    public int RollCost => 1 + S.Rerolls;
+    public bool CanUndo => edits.Count > 0;
+    public bool Playing => S.Phase == Phase.Playing;
+    public bool Shopping => S.Phase == Phase.Shopping;
+    public string Error { get; private set; } = "";
+    private readonly Stack<Layout> edits = new();
+
+    public Run(uint seed)
+    {
+        S = new() { Seed = seed };
+        Deal();
+    }
+
+    internal Run(State state) => S = state;
+    private bool Fail(string message) { Error = message; return false; }
+    private uint Stream(int domain, int step) =>
+        new Dice(unchecked(S.Seed + (uint)(S.Index * 65536 + domain * 4096 + step))).Next();
+
+    private void Deal()
+    {
+        S.Phase = Phase.Playing;
+        S.Filled = S.Vent = false;
+        S.Used = S.Carry = S.Rerolls = 0;
+        S.Points = 0;
+        S.Stock = [];
+        S.Pile = Deck.Shuffle(S.Cells, Stream(1, 0));
+        S.Hand = S.Pile.GetRange(0, HandSize);
+        S.Pile.RemoveRange(0, HandSize);
+        static Chip? Clear(Chip? c) => c is null ? null : c with { Hits = 0, Memory = 0 };
+        S.Rack = new(S.Rack.Board.Select(Clear).ToArray(), S.Rack.Bench.Select(Clear).ToArray(), S.Rack.Track);
+    }
+
+    public bool Edit(Layout rack)
+    {
+        if (!Playing || !rack.Valid()) return Fail("Invalid layout.");
+        var pool = S.Rack.Board.Concat(S.Rack.Bench).ToList();
+        foreach (var part in rack.Board.Concat(rack.Bench))
+        {
+            int match = pool.FindIndex(c => part is null ? c is null :
+                c != null && (c with { Cross = part.Cross }) == part);
+            if (match < 0) return Fail("Part unavailable.");
+            pool.RemoveAt(match);
+        }
+        if (edits.Count >= 512) return Fail("Undo or fire before making more edits.");
+        edits.Push(S.Rack);
+        S.Rack = rack;
+        return true;
+    }
+
+    public bool Swap(int from, int to)
+    {
+        if (from is < 0 or >= 20 || to is < 0 or >= 20 || from == to || S.Rack.At(from) == null)
+            return Fail("Choose a part, then another socket.");
+        return Edit(S.Rack.Swap(from, to));
+    }
+
+    public bool Toggle(int slot)
+    {
+        if (slot is < 0 or >= Engine.Slots || S.Rack.Board[slot] is not Chip chip)
+            return Fail("Fit a part before switching tracks.");
+        if (chip.Kind == Part.Fork) return Fail("Fork already feeds both tracks.");
+        var board = (Chip?[])S.Rack.Board.Clone();
+        board[slot] = chip with { Cross = !chip.Cross };
+        return Edit(S.Rack with { Board = board });
+    }
+
+    public bool Undo()
+    {
+        if (!Playing || !edits.TryPop(out var last)) return Fail("No edits since the last shot.");
+        S.Rack = last;
+        return true;
+    }
+
+    public bool Discard(int i)
+    {
+        if (!Playing || S.Vent || i < 0 || i >= S.Hand.Count || S.Pile.Count == 0)
+            return Fail("One redraw per round, while supplies last.");
+        S.Vent = true;
+        Replace(i);
+        return true;
+    }
+
+    private void Replace(int i)
+    {
+        if (S.Pile.Count == 0) { S.Hand.RemoveAt(i); return; }
+        S.Hand[i] = S.Pile[0];
+        S.Pile.RemoveAt(0);
+    }
+
+    public Result Preview(int i, Layout? layout = null)
+    {
+        if (!Playing || i < 0 || i >= S.Hand.Count) throw new InvalidOperationException("No playable cell.");
+        var rack = layout ?? S.Rack;
+        return Engine.Run(new(rack.Board, S.Hand[i], rack.Track, Energy, Stream(2, S.Used),
+            S.Plans.ToArray(), Round.Load));
+    }
+
+    public Result Fire(int i)
+    {
+        var r = Preview(i);
+        edits.Clear();
+        S.Rack = S.Rack with { Board = r.Board };
+        S.Carry = S.Plans.Contains(Plan.Flywheel) ? Math.Min(4, r.Energy) : 0;
+        S.Cash += r.Cash;
+        S.Filled |= Round.Filled(r, S.Hand[i]);
+        S.Points += r.Score;
+        S.Total += r.Score;
+        S.Best = Math.Max(S.Best, r.Score);
+        S.Used++;
+        S.Fired++;
+        S.TotalHits += r.Hits;
+        Replace(i);
+        if (S.Points >= Round.Quota)
+        {
+            S.LastReward = 5 + Shots - S.Used + (S.Filled ? 2 : 0);
+            S.Cash += S.LastReward;
+            S.Phase = S.Index == Rounds.Length - 1 ? Phase.Won : Phase.Shopping;
+            if (Shopping) S.Stock = Shop.Draw(Stream(3, 0), S.Plans);
+        }
+        else if (S.Used >= Shots) S.Phase = Phase.Lost;
+        return r;
+    }
+
+    public bool Buy(int i)
+    {
+        if (!Shopping || i < 0 || i >= S.Stock.Length || S.Stock[i] is not Offer offer)
+            return Fail("Offer unavailable.");
+        if (S.Cash < offer.Price) return Fail("Insufficient cash.");
+        if (offer.Part is Part part)
+        {
+            var empty = Array.IndexOf(S.Rack.Bench, null);
+            if (empty == -1) return Fail("Bench full. Sell a spare first.");
+            S.Rack.Bench[empty] = new(part);
+        }
+        else if (offer.Plan is Plan plan) S.Plans.Add(plan);
+        else if (offer.Cell is Cell cell)
+        {
+            if (S.Cells.Count >= Shop.MaxDeck) return Fail("Deck full.");
+            S.Cells.Add(cell);
+        }
+        else return Fail("No stock.");
+        S.Cash -= offer.Price;
+        S.Stock[i] = null;
+        return true;
+    }
+
+    public bool Sell(int i)
+    {
+        if (!Shopping || i < 0 || i >= S.Rack.Bench.Length || S.Rack.Bench[i] == null)
+            return Fail("Choose a spare to sell.");
+        S.Rack.Bench[i] = null;
+        S.Cash++;
+        return true;
+    }
+
+    public bool Reroll()
+    {
+        if (!Shopping || S.Cash < RollCost) return Fail("Insufficient cash.");
+        S.Cash -= RollCost;
+        S.Stock = Shop.Draw(Stream(3, ++S.Rerolls), S.Plans);
+        return true;
+    }
+
+    public bool ServiceCell(Service service, int i)
+    {
+        if (!Shopping || !Enum.IsDefined(service) || i < 0 || i >= S.Cells.Count)
+            return Fail("Select a cell.");
+        int cost = Shop.Cost(service, S.Capacity);
+        if (S.Cash < cost) return Fail("Insufficient cash.");
+        var cell = S.Cells[i];
+        switch (service)
+        {
+            case Service.Expand when S.Capacity < Shop.MaxCapacity: S.Capacity++; break;
+            case Service.Boost when Math.Abs(cell.Value) < 30:
+                S.Cells[i] = cell with { Value = Math.Sign(cell.Value) * Math.Min(30, Math.Abs(cell.Value) + 3) };
+                break;
+            case Service.Clone when S.Cells.Count < Shop.MaxDeck: S.Cells.Add(cell); break;
+            case Service.Trim when S.Cells.Count > HandSize: S.Cells.RemoveAt(i); break;
+            case Service.Charge when cell.Trait != Trait.Charged:
+                S.Cells[i] = new(Math.Abs(cell.Value), Trait.Charged); break;
+            default: return Fail("At limit or already charged.");
+        }
+        S.Cash -= cost;
+        return true;
+    }
+
+    public bool Next()
+    {
+        if (!Shopping) return Fail("Clear the quota first.");
+        S.Index++;
+        Deal();
+        return true;
+    }
+}
