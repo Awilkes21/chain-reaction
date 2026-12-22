@@ -70,6 +70,7 @@ public sealed class State
     public long Total { get; set; }
     public long Best { get; set; }
     public int Fired { get; set; }
+    public int Linked { get; set; }
     public int TotalHits { get; set; }
     public Layout Rack { get; set; } = Layout.Starter();
     public List<Plan> Plans { get; set; } = [];
@@ -77,6 +78,7 @@ public sealed class State
     public List<Cell> Hand { get; set; } = [];
     public List<Cell> Pile { get; set; } = [];
     public Offer?[] Stock { get; set; } = [];
+    public Cell[] Draft { get; set; } = [];
 }
 
 public sealed class Run
@@ -105,7 +107,19 @@ public sealed class Run
         Deal();
     }
 
-    internal Run(State state) => S = state;
+    internal Run(State state)
+    {
+        S = state;
+        // A v1 shop saved before drafts existed still has the original offer.
+        if (Shopping && S.Draft.Length == 0 && S.Stock[5]?.Cell is Cell cell)
+            S.Draft = Shop.Draft(Stream(4, S.Rerolls), cell, S.Cells);
+    }
+
+    private void Restock()
+    {
+        S.Stock = Shop.Draw(Stream(3, S.Rerolls), S.Plans);
+        S.Draft = Shop.Draft(Stream(4, S.Rerolls), S.Stock[5]!.Cell!.Value, S.Cells);
+    }
     private bool Fail(string message) { Error = message; return false; }
     private uint Stream(int domain, int step) =>
         new Dice(unchecked(S.Seed + (uint)(S.Index * 65536 + domain * 4096 + step))).Next();
@@ -117,6 +131,7 @@ public sealed class Run
         S.Used = S.Carry = S.Rerolls = 0;
         S.Points = 0;
         S.Stock = [];
+        S.Draft = [];
         S.Pile = Deck.Shuffle(S.Cells, Stream(1, 0));
         S.Hand = S.Pile.GetRange(0, HandSize);
         S.Pile.RemoveRange(0, HandSize);
@@ -181,35 +196,47 @@ public sealed class Run
         S.Pile.RemoveAt(0);
     }
 
-    public Result Preview(int i, Layout? layout = null)
+    public bool CanLink(int lead, int partner) => Playing && lead != partner &&
+        (uint)lead < S.Hand.Count && (uint)partner < S.Hand.Count &&
+        S.Hand[lead].LinksWith(S.Hand[partner]);
+
+    public Result Preview(int i, Layout? layout = null, int? partner = null)
     {
         if (!Playing || i < 0 || i >= S.Hand.Count) throw new InvalidOperationException("No playable cell.");
+        if (partner is int j && !CanLink(i, j)) throw new InvalidOperationException("Select two distinct, matching cells.");
         var rack = layout ?? S.Rack;
         return Engine.Run(new(rack.Board, S.Hand[i], rack.Track, Energy, Stream(2, S.Used),
-            S.Plans.ToArray(), Round.Load));
+            S.Plans.ToArray(), Round.Load, partner is int k ? S.Hand[k] : null));
     }
 
-    public Result Fire(int i)
+    public Result Fire(int i, int? partner = null)
     {
-        var r = Preview(i);
+        var r = Preview(i, partner: partner);
         edits.Clear();
         S.Rack = S.Rack with { Board = r.Board };
         S.Carry = S.Plans.Contains(Plan.Flywheel) ? Math.Min(4, r.Energy) : 0;
         S.Cash += r.Cash;
-        S.Filled |= Round.Filled(r, S.Hand[i]);
+        S.Filled |= Round.Filled(r, S.Hand[i]) || partner is int p && Round.Filled(r, S.Hand[p]);
         S.Points += r.Score;
         S.Total += r.Score;
         S.Best = Math.Max(S.Best, r.Score);
         S.Used++;
         S.Fired++;
         S.TotalHits += r.Hits;
+        // One refill per shot. Remove the partner first, then adjust the lead index.
+        if (partner is int j)
+        {
+            S.Linked++;
+            S.Hand.RemoveAt(j);
+            if (j < i) i--;
+        }
         Replace(i);
         if (S.Points >= Round.Quota)
         {
             S.LastReward = 5 + Shots - S.Used + (S.Filled ? 2 : 0);
             S.Cash += S.LastReward;
             S.Phase = S.Index == Rounds.Length - 1 ? Phase.Won : Phase.Shopping;
-            if (Shopping) S.Stock = Shop.Draw(Stream(3, 0), S.Plans);
+            if (Shopping) Restock();
         }
         else if (S.Used >= Shots) S.Phase = Phase.Lost;
         return r;
@@ -227,14 +254,32 @@ public sealed class Run
             S.Rack.Bench[empty] = new(part);
         }
         else if (offer.Plan is Plan plan) S.Plans.Add(plan);
-        else if (offer.Cell is Cell cell)
-        {
-            if (S.Cells.Count >= Shop.MaxDeck) return Fail("Deck full.");
-            S.Cells.Add(cell);
-        }
+        else if (offer.Cell != null) return DraftCell(0);
         else return Fail("No stock.");
         S.Cash -= offer.Price;
         S.Stock[i] = null;
+        return true;
+    }
+
+    public bool DraftCell(int pick, int? replace = null)
+    {
+        if (!Shopping || (uint)pick >= S.Draft.Length || S.Stock[5] is not { Cell: not null } offer)
+            return Fail("Draft unavailable.");
+        if (S.Cash < offer.Price) return Fail("Insufficient cash.");
+        if (replace is int index)
+        {
+            if ((uint)index >= S.Cells.Count || S.Cells[index] == S.Draft[pick])
+                return Fail("Choose a different cell to replace.");
+            S.Cells[index] = S.Draft[pick];
+        }
+        else
+        {
+            if (S.Cells.Count >= Shop.MaxDeck) return Fail("Deck full. Replace a cell instead.");
+            S.Cells.Add(S.Draft[pick]);
+        }
+        S.Cash -= offer.Price;
+        S.Stock[5] = null;
+        S.Draft = [];
         return true;
     }
 
@@ -251,7 +296,8 @@ public sealed class Run
     {
         if (!Shopping || S.Cash < RollCost) return Fail("Insufficient cash.");
         S.Cash -= RollCost;
-        S.Stock = Shop.Draw(Stream(3, ++S.Rerolls), S.Plans);
+        S.Rerolls++;
+        Restock();
         return true;
     }
 

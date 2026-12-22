@@ -26,11 +26,11 @@ public partial class Machine
             var err = image.SavePng($"res://.godot/{name}.png");
             if (err != Error.Ok) throw new IOException(err.ToString());
         }
-        void Tap(int x, int y)
+        void Tap(int x, int y, MouseButton which = MouseButton.Left)
         {
             foreach (bool held in new[] { true, false })
             {
-                using var button = new InputEventMouseButton { Position = new(x, y), Pressed = held, ButtonIndex = MouseButton.Left };
+                using var button = new InputEventMouseButton { Position = new(x, y), Pressed = held, ButtonIndex = which };
                 GetViewport().PushInput(button, true);
             }
         }
@@ -122,7 +122,46 @@ public partial class Machine
             }
             if (S.Phase != Phase.Won) throw new Exception("Victory");
             await Snap("victory");
-            GD.Print($"Audit passed. {S.Total} points, {S.Fired} shots, {S.TotalHits} hits.");
+            string win = $"{S.Total} points, {S.Fired} shots, {S.TotalHits} hits.";
+            game = Enumerable.Range(1, 100).Select(i => new Run((uint)i))
+                .First(g => g.S.Hand.Count(c => c.Value == 4) == 2);
+            last = null;
+            ResetHand();
+            int a = S.Hand.FindIndex(c => c.Trait == Trait.Charged);
+            int b = S.Hand.FindIndex(c => c.Trait == Trait.Twin);
+            await Frame();
+            Tap(94 + 149 * a, 703);
+            await Snap("matches");
+            Tap(94 + 149 * b, 703, MouseButton.Right);
+            await Snap("linked");
+            if (partner != b || preview!.Outputs != 2 || preview.Score != 32 || preview.Energy != 4) throw new Exception("Link");
+            KeyPress(Key.Escape);
+            if (partner != null) throw new Exception("Unlink");
+            KeyPress((Key)((int)Key.Key1 + b), true);
+            KeyPress(Key.Space);
+            if (S.Linked != 1 || S.Hand.Count != 4 || S.Used != 1 || S.Points != 32) throw new Exception("Linked shot");
+            await Snap("spent");
+            Tap(498, 610);
+            if (!showPile || sheet != Sheet.Book) throw new Exception("Draw pile");
+            await Snap("pile");
+            KeyPress(Key.Escape);
+            Move(12, 8);
+            while (game.Playing) KeyPress(Key.Space);
+            if (!game.Shopping) throw new Exception("Second shop audit");
+            await Frame();
+            Tap(1434, 417);
+            if (sheet != Sheet.Draft) throw new Exception("Draft sheet");
+            await Frame();
+            Tap(752, 288);
+            await Frame();
+            Tap(372, 505);
+            await Snap("draft");
+            int balance = S.Cash;
+            var take = S.Draft[1];
+            Tap(1050, 715);
+            if (sheet != Sheet.None || S.Stock[5] != null || S.Cash != balance - 3 || S.Cells.Count != 10 ||
+                S.Cells[1] != take) throw new Exception("Draft replacement");
+            GD.Print($"Audit passed. {win} Links and draft verified on seed {S.Seed}.");
             await ToSignal(GetTree().CreateTimer(1.1), SceneTreeTimer.SignalName.Timeout);
             GetTree().Quit();
         }

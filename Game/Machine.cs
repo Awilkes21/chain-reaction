@@ -9,12 +9,12 @@ namespace Works;
 
 public partial class Machine : Node2D
 {
-    enum Sheet { None, Guide, Book, Trace, Restart }
+    enum Sheet { None, Guide, Book, Trace, Restart, Draft }
     enum Cmd
     {
         None, Info, Help, Close, Book, Trace, Last, Restart, New, Retry, Seeded, Speed, Sound,
         Pick, Slot, Jack, Inlet, Undo, Fire, Redraw, Next, Buy, Reroll, Service, Deck,
-        Sell, Peek, Page, Skip
+        Sell, Peek, Page, Skip, Link, Draft, Offer, Add, Replace, Pile
     }
 
     readonly record struct Target(Rect2 Box, Cmd Action, int Id, string Tip);
@@ -22,6 +22,9 @@ public partial class Machine : Node2D
     Vector2 mouse, down;
     Target pressed;
     bool dragging, peek, audit;
+    int? partner;
+    int draftIndex;
+    bool showPile;
     int selected, held = -1, deckIndex, speed, page, dropped = -1;
     float time, hoverTime, noticeTime, placedAt;
     string notice = "", file = "", seedEntry = "";
@@ -76,9 +79,10 @@ public partial class Machine : Node2D
     }
 
     void Notify(string s) { notice = s; noticeTime = 2.8f; }
-    void Refresh() => preview = game.Playing ? game.Preview(selected) : null;
+    void Refresh() => preview = game.Playing ? game.Preview(selected, partner: partner) : null;
     void ResetHand()
     {
+        partner = null;
         selected = S.Hand.Count == 0 ? 0 : Enumerable.Range(0, S.Hand.Count).MaxBy(i => S.Hand[i].Value);
         held = -1;
         Refresh();
@@ -94,7 +98,7 @@ public partial class Machine : Node2D
         dragging = false;
         pressed = default;
         firedIndex = selected;
-        last = game.Fire(selected);
+        last = game.Fire(selected, partner);
         Save();
         held = -1;
         deckIndex = 0;
@@ -191,7 +195,7 @@ public partial class Machine : Node2D
     {
         if (input is InputEventKey { Pressed: true, Echo: false } key)
         {
-            KeyPress(key.Keycode);
+            KeyPress(key.Keycode, key.ShiftPressed);
             QueueRedraw();
         }
         if (input is InputEventMouse m)
@@ -213,6 +217,7 @@ public partial class Machine : Node2D
         {
             if (sheet != Sheet.None) { sheet = Sheet.None; return; }
             if (dragging || held != -1) { dragging = false; pressed = default; held = -1; return; }
+            if (hit.Action is Cmd.Pick or Cmd.Link) { Act(Cmd.Link, hit.Id); return; }
             if (game.Playing && !playingBack && hit.Action == Cmd.Slot && hit.Id < 12 && Rack.At(hit.Id) != null)
             {
                 int free = Array.IndexOf(Rack.Bench, null);
@@ -245,7 +250,7 @@ public partial class Machine : Node2D
         }
     }
 
-    void KeyPress(Key key)
+    void KeyPress(Key key, bool shift = false)
     {
         if (playingBack)
         {
@@ -256,7 +261,8 @@ public partial class Machine : Node2D
         {
             if (sheet != Sheet.None) sheet = Sheet.None;
             else if (peek) peek = false;
-            else { held = -1; dragging = false; pressed = default; }
+            else if (held != -1 || dragging) { held = -1; dragging = false; pressed = default; }
+            else if (partner != null) { partner = null; Refresh(); }
             return;
         }
         if (sheet != Sheet.None)
@@ -267,6 +273,7 @@ public partial class Machine : Node2D
                 if (key == Key.Backspace && seedEntry.Length > 0) seedEntry = seedEntry[..^1];
                 return;
             }
+            if (sheet == Sheet.Draft && key is >= Key.Key1 and <= Key.Key3) Act(Cmd.Offer, (int)(key - Key.Key1));
             if (sheet == Sheet.Trace && key is Key.Left or Key.Right) Act(Cmd.Page, key == Key.Left ? -1 : 1);
             if (key is Key.F1 or Key.Enter) sheet = Sheet.None;
             return;
@@ -280,7 +287,7 @@ public partial class Machine : Node2D
         if (S.Phase is Phase.Lost or Phase.Won && key == Key.Enter) { Act(Cmd.New); return; }
         if (game.Playing)
         {
-            if (key is >= Key.Key1 and <= Key.Key5) Act(Cmd.Pick, (int)(key - Key.Key1));
+            if (key is >= Key.Key1 and <= Key.Key5) Act(shift ? Cmd.Link : Cmd.Pick, (int)(key - Key.Key1));
             if (key is Key.Space or Key.Enter) Act(Cmd.Fire);
             if (key == Key.R) Act(Cmd.Redraw);
             if (key == Key.Z) Act(Cmd.Undo);
@@ -333,7 +340,8 @@ public partial class Machine : Node2D
                 break;
             case Cmd.Restart: seedEntry = ""; sheet = Sheet.Restart; break;
             case Cmd.Help: sheet = Sheet.Guide; break;
-            case Cmd.Book: sheet = Sheet.Book; break;
+            case Cmd.Book: showPile = false; sheet = Sheet.Book; break;
+            case Cmd.Pile: showPile = sheet != Sheet.Book || !showPile; sheet = Sheet.Book; break;
             case Cmd.Close: sheet = Sheet.None; break;
             case Cmd.Peek: peek = !peek; break;
             case Cmd.Trace:
@@ -346,7 +354,16 @@ public partial class Machine : Node2D
             case Cmd.Page: page = Math.Clamp(page + id, 0, TracePages - 1); break;
             case Cmd.Speed: speed = (speed + 1) % Rates.Length; break;
             case Cmd.Sound: synth.Muted = !synth.Muted; break;
+            case Cmd.Link when game.Playing && id < S.Hand.Count:
+                held = -1;
+                if (partner == id || (partner != null && selected == id)) partner = null;
+                else if (game.CanLink(selected, id)) partner = id;
+                else { Notify("Match the number (either sign) or the same non-Plain trait."); synth.Play(Tone.Dry); return; }
+                Refresh();
+                synth.Play(Tone.Switch);
+                return;
             case Cmd.Pick when game.Playing && id < S.Hand.Count:
+                partner = null;
                 held = -1;
                 selected = id;
                 Refresh();
@@ -364,10 +381,26 @@ public partial class Machine : Node2D
             case Cmd.Jack when game.Playing && held != -1 && held != id: Move(held, id); return;
             case Cmd.Jack when game.Playing: held = -1; Change(game.Toggle(id), Tone.Switch); return;
             case Cmd.Undo: held = -1; Change(game.Undo()); return;
-            case Cmd.Redraw: Change(game.Discard(selected), Tone.Switch); return;
+            case Cmd.Redraw:
+                bool discarded = game.Discard(selected);
+                if (discarded) partner = null;
+                Change(discarded, Tone.Switch);
+                return;
             case Cmd.Fire when game.Playing:
                 if (held != -1 || dragging) { Notify("Place the part or press Esc first."); return; }
                 StartShot(); return;
+            case Cmd.Draft when game.Shopping && S.Draft.Length > 0:
+                sheet = Sheet.Draft;
+                draftIndex = 0;
+                break;
+            case Cmd.Offer when sheet == Sheet.Draft: draftIndex = id; break;
+            case Cmd.Add or Cmd.Replace when sheet == Sheet.Draft:
+                if (Change(game.DraftCell(draftIndex, action == Cmd.Add ? null : deckIndex), Tone.Cash))
+                {
+                    if (action == Cmd.Add) deckIndex = S.Cells.Count - 1;
+                    sheet = Sheet.None;
+                }
+                return;
             case Cmd.Buy: Change(game.Buy(id), Tone.Cash); return;
             case Cmd.Reroll: Change(game.Reroll(), Tone.Switch); return;
             case Cmd.Sell: Change(game.Sell(id), Tone.Cash); return;

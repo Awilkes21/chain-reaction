@@ -29,6 +29,14 @@ No service or asset download is needed to play after building. The panels, cable
 4. Try a gold cell when a clear is already secure. Each unused shot pays $1, and satisfying the blue objective on any one shot pays $2 on a clear. Cash carries to the next shop.
 5. Read the next challenge before buying. Combine a Lens with small inputs, move a Dynamo ahead of a Turbine, or switch a lower output into an upper Bus to merge arrivals. Finish nine rounds to win.
 
+## Link cells and shape your deck
+
+Select a lead cell. Right-click a second cell with the same absolute number or the same non-Plain trait. The link adds their magnitudes, keeps the first sign and applies both effects. Traits stack. Mixed traits cost 3 energy. Matching traits link free, including two identical Plain values. Each shot refills one slot if possible. Using two cells leaves a smaller hand for this round.
+
+Try **New Run → type 9 → Play Seed**. Select Charged 4 and link Twin 4. You'll get an 8 on each track and meet the parallel bonus condition. Charged supplies the 3 energy for the link. As a second experiment, try linking 7 and −7 with an installed Rectifier. Change the lead to see the effect of polarity.
+
+**Open Draft** previews three cells for free in the shop. Two offers are chosen to match your deck when stock rolls. Pay $3 to add one cell or trade an existing cell for it. Check the blue outlines for compatible partners. A shop reroll refreshes all offers, including this draft. Changing your deck does not reroll the cards.
+
 ![Supply counter with part, blueprint and cell offers](docs/Shop.png)
 
 ## Controls
@@ -41,6 +49,8 @@ No service or asset download is needed to play after building. The panels, cable
 | Starting track | Click IN or press A / B |
 | Undo layout edits since firing | Z |
 | Select or replace a cell | 1–5 or click, R redraws once per round if the pile has cells |
+| Link or unlink | Right-click, click the blue link label or Shift+1–5. Esc clears the link. |
+| Inspect draw pile | Click Pile or switch views in Tab. Cards are sorted to hide draw order. |
 | Fire or skip playback | Space or Enter |
 | Preview / previous shot | P / L. Use wheel or arrows to page through events |
 | Guide / collection | F1 / Tab |
@@ -60,6 +70,8 @@ These PowerShell commands use the same local SDK selection as Play.cmd.
 .\Play.cmd audit
 .\Play.cmd lab trace 27 general
 .\Play.cmd lab runs 1000 1
+.\Play.cmd lab hands 1000 1
+.\Play.cmd lab decks 1000 1
 .\Play.cmd lab sweep 100000 1
 ```
 

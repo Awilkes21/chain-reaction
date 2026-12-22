@@ -38,24 +38,34 @@ public partial class Machine
             }
             else
             {
-                var cell = o.Cell!.Value;
-                type = "INPUT CELL";
-                name = cell.Trait + "  " + cell.Value;
-                detail = cell.Trait.Describe();
-                color = Tint(cell.Trait);
+                type = "CELL DRAFT";
+                name = "Choose one";
+                detail = "";
+                color = Lime;
+                for (int j = 0; j < S.Draft.Length; j++)
+                {
+                    Cell c = S.Draft[j];
+                    Box(x + 15, 312 + j * 27, 206, 23, Tint(c.Trait));
+                    Text(x + 24, 314 + j * 27, $"{c.Value,3}   {c.Trait.ToString().ToUpperInvariant()}", 16, Ink, 184, mono);
+                }
             }
             Box(x + 6, 234, 224, 29, color);
             Text(x + 17, 239, type, 16, Ink, 195, mono);
             Text(x + 16, 270, name.ToUpperInvariant(), 28, Milk, 207, bold);
+            if (o.Cell != null)
+            {
+                Button(x + 14, 403, 206, 41, "OPEN DRAFT", Cmd.Draft, "Choose one of three cells to add or swap. Only the purchase costs cash.", color: Lime);
+                continue;
+            }
             Wrap(x + 16, 312, 203, detail, 17, Pale);
             Button(x + 14, 403, 206, 41, "BUY    $" + o.Price, Cmd.Buy,
-                o.Plan != null ? "Applies automatically for the rest of this run." : o.Cell != null ?
-                    "Add to your deck for subsequent rounds." : "Fit this part from the bench next round.", i,
+                o.Plan != null ? "Applies automatically for the rest of this run." : "Fit this part from the bench next round.", i,
                     Ivory, 19, S.Cash >= o.Price);
         }
         Bevel(new(40, 477, 950, 229), Ink, true);
         Text(57, 490, "CELL WORKSHOP", 21, Milk);
-        Text(253, 492, $"Select a cell to modify   /   {S.Cells.Count} in deck", 17, Pale, 480);
+        Text(253, 492, $"Select a cell to modify   /   {S.Cells.Count} in deck", 17, Pale, 400);
+        Text(682, 492, $"{Deck.Links(S.Cells, S.Cells[deckIndex], deckIndex)} compatible partners", 17, Sky, 282);
         for (int i = 0; i < S.Cells.Count; i++)
         {
             float x = 60 + i % 12 * 76, y = 526 + i / 12 * 54;
@@ -65,6 +75,7 @@ public partial class Machine
             Mid(x + 1, y + 2, 63, cell.Value.ToString(), 22, Ink, mono);
             Mid(x + 2, y + 25, 61, cell.Trait.ToString().ToUpperInvariant(), 12, Ink);
             if (i == deckIndex) Rim(box.Grow(3), Orange, 3);
+            else if (S.Cells[deckIndex].LinksWith(cell)) Rim(box.Grow(3), Sky, 2);
             Register(box, Cmd.Deck, i, cell.Trait.Describe());
         }
         string[] verbs = ["+3 VALUE", "COPY", "REMOVE", "CHARGE", "+1 ENERGY"];
@@ -93,6 +104,47 @@ public partial class Machine
         Button(1162, 722, 387, 60, "NEXT ROUND   [ENTER]", Cmd.Next, "Return to the patch bay. Cash carries over.", color: Orange, size: 25);
     }
 
+    void DraftSheet()
+    {
+        int price = S.Stock[5]!.Price;
+        Text(234, 192, "Pick one cell. Add it to your deck or replace a cell below. Both options cost $" + price + ".", 21, Milk, 1122);
+        for (int i = 0; i < S.Draft.Length; i++)
+        {
+            Cell choice = S.Draft[i];
+            float x = 236 + i * 382;
+            Rect2 card = new(x, 246, 359, 167);
+            Bevel(card, Over(card) ? Steel : Case);
+            if (draftIndex == i) Rim(card.Grow(4), Orange, 3);
+            Box(x + 7, 253, 345, 51, Tint(choice.Trait));
+            Text(x + 20, 265, $"[{i + 1}]   {choice.Trait.ToString().ToUpperInvariant()}", 22, Ink, 241, mono);
+            Mid(x + 264, 257, 77, choice.Value.ToString(), 32, Ink, bold);
+            Wrap(x + 17, 317, 326, choice.Trait.Describe(), 17, Milk);
+            Text(x + 17, 377, $"{Deck.Links(S.Cells, choice)} compatible cells", 18, Sky, 321);
+            Register(card, Cmd.Offer, i);
+        }
+        Text(234, 445, $"YOUR DECK    /    {S.Cells.Count} CELLS", 19, Milk, 338, mono);
+        Text(620, 445, "Blue outlines show link partners. Orange marks the cell to replace.", 18, Sky, 741);
+        var pick = S.Draft[draftIndex];
+        for (int i = 0; i < S.Cells.Count; i++)
+        {
+            var c = S.Cells[i];
+            float x = 235 + i % 12 * 95, y = 489 + i / 12 * 70;
+            var box = new Rect2(x, y, 81, 55);
+            Bevel(box, Over(box) ? Milk : Tint(c.Trait));
+            Mid(x + 3, y + 2, 75, c.Value.ToString(), 25, Ink, mono);
+            Mid(x + 3, y + 31, 75, c.Trait.ToString(), 15, Ink);
+            if (i == deckIndex || pick.LinksWith(c)) Rim(box.Grow(4), i == deckIndex ? Orange : Sky, 3);
+            Register(box, Cmd.Deck, i, c.Trait.Describe());
+        }
+        var old = S.Cells[deckIndex];
+        int keep = Deck.Links(S.Cells, pick, deckIndex);
+        Text(236, 650, S.Cells.Count >= Shop.MaxDeck ? "Deck full" : $"Add   /   {S.Cells.Count + 1} cells", 19, Pale, 290);
+        Text(647, 650, $"Swap out {old.Trait} {old.Value}   /   {keep} link partners left for {pick.Trait} {pick.Value}", 19, Pale, 705);
+        Button(236, 691, 360, 64, $"ADD   ${price}", Cmd.Add, color: Ivory, size: 23, enabled: S.Cash >= price && S.Cells.Count < Shop.MaxDeck);
+        Button(645, 691, 717, 64, $"REPLACE {old.Trait.ToString().ToUpperInvariant()} {old.Value}   →   {pick.Trait.ToString().ToUpperInvariant()} {pick.Value}     ${price}",
+            Cmd.Replace, color: Orange, size: 23, enabled: S.Cash >= price && old != pick);
+    }
+
     void Summary()
     {
         bool won = S.Phase == Phase.Won;
@@ -102,7 +154,7 @@ public partial class Machine
         Mid(125, 227, 1350, won ? "ALL NINE QUOTAS MET" : "QUOTA MISSED", 63, c, bold);
         Mid(125, 322, 1350, $"Round {S.Index + 1}    /    {Num(S.Points)} of {Num(game.Round.Quota)} required", 26, Milk, mono);
         string[] titles = ["TOTAL OUTPUT", "BEST SHOT", "CELLS FIRED", "PART HITS"];
-        long[] vals = [S.Total, S.Best, S.Fired, S.TotalHits];
+        long[] vals = [S.Total, S.Best, S.Fired + S.Linked, S.TotalHits];
         for (int i = 0; i < 4; i++)
         {
             float x = 184 + i * 313;

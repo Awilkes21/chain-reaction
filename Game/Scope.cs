@@ -22,7 +22,7 @@ public partial class Machine
         var marks = new long[8];
         if (r != null)
             foreach (var e in r.Events)
-                if (e.Kind is ActionKind.Input or ActionKind.Travel or ActionKind.Hit or ActionKind.Output)
+                if (e.Kind is ActionKind.Input or ActionKind.Link or ActionKind.Travel or ActionKind.Hit or ActionKind.Output)
                 {
                     int i = e.Slot < 0 ? 0 : e.Slot / 2 + 1;
                     marks[i] = Math.Max(marks[i], Math.Abs(e.After));
@@ -57,7 +57,8 @@ public partial class Machine
                 tip: "One output earns 50% extra Focus, or 100% with 5+ energy left. Click for the full breakdown.");
         }
         int start = peek ? S.Capacity : playingBack ? oldEnergy : game.Energy;
-        if (r?.Events[0] is PulseEvent input) start = input.Energy;
+        var link = r?.Events.FirstOrDefault(e => e.Kind == ActionKind.Link);
+        if (r?.Events[0] is PulseEvent input) start = link is { Kind: ActionKind.Link } pair ? pair.Energy : input.Energy;
         int left = r?.Energy ?? start;
         if (playingBack && activeColumn < 6)
             left = last!.Events.Last(e => e.Slot < 0 || e.Slot / 2 <= activeColumn).Energy;
@@ -72,6 +73,8 @@ public partial class Machine
         string note = r?.Limited == true ? "Safety limit reached. Inspect the log." :
             r?.Bypasses > 0 ? "Dry parts pass through unchanged." :
             peek ? "Round complete." : playingBack ? "Running left to right" :
+            partner is int otherIndex ? (new Feed(S.Hand[selected], S.Hand[otherIndex]).LinkCost > 0 ?
+                "Mixed link   −3E   /   Spend two, draw one" : "Free link   /   Spend two, draw one") :
             r?.Events.Any(e => e.Kind == ActionKind.Focus) == true && S.Hand[selected].Trait == Trait.Plain
                 ? "One output gets +50%, or +100% at 5E left." :
             S.Hand[selected].Trait.Describe();

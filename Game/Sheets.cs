@@ -18,6 +18,7 @@ public partial class Machine
         string title = sheet switch
         {
             Sheet.Guide => "OPERATOR GUIDE",
+            Sheet.Draft => "CELL DRAFT",
             Sheet.Book => "BLUEPRINTS  /  DECK",
             Sheet.Trace => trace == last ? "LAST SHOT" : "SHOT PREVIEW",
             _ => "END THIS RUN?"
@@ -37,6 +38,7 @@ public partial class Machine
                 Button(813, 608, 302, 64, "PLAY SEED", Cmd.Seeded, enabled: seedEntry.Length > 0);
                 break;
             case Sheet.Guide: Guide(); break;
+            case Sheet.Draft: DraftSheet(); break;
             case Sheet.Book: Book(); break;
             case Sheet.Trace: ShowTrace(); break;
         }
@@ -49,7 +51,7 @@ public partial class Machine
         string[] notes =
         [
             "Reach the displayed output in up to three shots. Clear nine rounds to win. Each unused shot pays $1 extra. The blue bonus pays $2 if you meet it on any one shot and clear.",
-            "Select a cell, check the exact preview, then press FIRE or Space. Cells refill from the draw pile. Redraw one cell per round with R. Hover over a cell or part to learn its effect.",
+            "Right-click to link equal numbers (±) or the same special trait. Add magnitudes, keep the first sign and both effects. Mixed traits cost 3E. Space fires. Draw one per shot. R redraws once per round.",
             "Drag or click a part, then hover over a socket to preview the swap. Try Fork after Gain. Right-click returns a part to the bench. Esc cancels. Z undoes edits since the last shot.",
             "Signals move right through gaps. Click A or B to choose the input. Click a part’s OUT jack to cross tracks. Fork sends to both. A Bus combines arrivals. Other parts fire once per arrival.",
             "Energy refills each shot. Each column runs A before B. A dry part passes through unchanged. Memories last one round. Fuses burn permanently. P previews every step. L reviews the last shot.",
@@ -73,10 +75,13 @@ public partial class Machine
             Text(x, y, p.Name.ToUpperInvariant(), 18, Sky, 511, mono);
             Wrap(x, y + 22, 531, p.Detail, 16, Milk);
         }
-        Text(232, 624, $"FULL DECK   /   {S.Cells.Count} CELLS", 18, Amber, 380, mono);
-        for (int i = 0; i < S.Cells.Count; i++)
+        var cells = showPile ? S.Pile.OrderBy(c => c.Value).ThenBy(c => c.Trait).ToList() : S.Cells;
+        string caption = showPile ? "DRAW PILE   /   SORTED" : "FULL DECK";
+        Text(232, 624, $"{caption}   /   {cells.Count} CELLS", 18, Amber, 491, mono);
+        if (game.Playing) Button(1072, 615, 282, 34, showPile ? "SHOW FULL DECK" : "SHOW DRAW PILE", Cmd.Pile, size: 16);
+        for (int i = 0; i < cells.Count; i++)
         {
-            var cell = S.Cells[i];
+            var cell = cells[i];
             float x = 232 + i % 12 * 95, y = 661 + i / 12 * 56;
             Bevel(new(x, y, 84, 47), Tint(cell.Trait));
             Mid(x, y + 2, 84, cell.Value.ToString(), 20, Ink, mono);
@@ -97,7 +102,7 @@ public partial class Machine
         {
             float y = 231 + i * 39;
             if (i % 2 == 0) Box(219, y - 6, 1160, 36, Case.Darkened(.38f));
-            string source = e.Plan is Plan plan ? Catalog.Prints[plan].Name :
+            string source = e.Cell is Cell cell ? $"{cell.Trait} {cell.Value}" : e.Plan is Plan plan ? Catalog.Prints[plan].Name :
                 e.Part is Part p ? Catalog.Parts[p].Name : e.Kind == ActionKind.Travel ? SlotName(e.From) : "";
             string[] cells = [(1+page*Rows+i).ToString("00"),SlotName(e.Slot),e.Kind.ToString().ToUpperInvariant(),
                 source,e.Before.ToString(),e.After.ToString(),e.Energy.ToString(),e.Points.ToString()];

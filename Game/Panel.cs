@@ -36,7 +36,7 @@ public partial class Machine
         {
             if (source == i || !new Rect2(Center(i) - new Vector2(64, 62), 128, 124).HasPoint(mouse)) continue;
             proposed = Rack.Swap(source, i);
-            trial = game.Preview(selected, proposed);
+            trial = game.Preview(selected, proposed, partner);
             return;
         }
     }
@@ -174,21 +174,35 @@ public partial class Machine
     {
         Bevel(new(14, 580, 781, 222), Case);
         Text(37, 598, "INPUT CELLS", 23, Milk);
-        Text(196, 601, "Select one   [1–5]", 17, Pale, 162);
-        Text(398, 601, $"{S.Pile.Count} in draw pile", 17, Pale, 165);
+        var cards = playingBack ? oldHand : S.Hand.ToArray();
+        int lead = playingBack ? firedIndex : selected;
+        string hint = partner is int p ? $"LINKED   {cards[lead].Value}  &  {cards[p].Value}   →   {new Feed(cards[lead], cards[p]).Value}" :
+            "Right-click a match to link";
+        Text(195, 600, hint, 18, partner == null ? Pale : Sky, 248);
+        Register(new(192, 590, 246, 39), Cmd.Info, tip: "Match numbers ignoring sign or share a non-Plain trait. Keep the first sign and both effects. Different traits cost 3E. Draw one replacement.");
+        Button(451, 594, 110, 34, $"PILE  {S.Pile.Count}", Cmd.Pile, "Inspect remaining cells in sorted order.", size: 16, enabled: !peek);
         Button(575, 594, 197, 34, S.Vent ? "REDRAW USED" : "REDRAW   [R]", Cmd.Redraw,
             "Discard the selected cell and draw another. Once per round.", size: 17,
             enabled: !S.Vent && S.Pile.Count > 0 && !peek);
-        var cards = playingBack ? oldHand : S.Hand.ToArray();
-        for (int i = 0; i < cards.Length; i++)
+        for (int i = 0; i < Run.HandSize; i++)
         {
-            var cell = cards[i];
             float x = 39 + 149 * i;
             var shell = new Rect2(x, 648, 132, 133);
-            bool chosen = i == (playingBack ? firedIndex : selected);
+            if (i >= cards.Length)
+            {
+                Bevel(shell.Grow(4), Ink, true);
+                for (int j = 0; j < 7; j++) Box(x + 24 + j * 13, 706, 8, 16, Steel);
+                Mid(x, 737, 132, "SPENT", 15, Pale, mono);
+                continue;
+            }
+            var cell = cards[i];
+            bool chosen = i == lead || partner == i;
+            bool matches = game.CanLink(lead, i) && !playingBack;
+            Color edge = i == lead ? Orange : Sky;
             var tint = Tint(cell.Trait);
             Bevel(shell.Grow(4), Ink, true);
-            if (chosen) Rim(shell.Grow(6), Orange, 3);
+            if (chosen) Rim(shell.Grow(6), edge, 3);
+            else if (matches) Rim(shell.Grow(4), Sky, 2);
             for (int k = 0; k < 7; k++) Box(x + 24 + k * 13, 762, 8, 16, Amber.Darkened(.22f));
             float y = chosen ? 639 : Over(shell) ? 643 : 648;
             if (chosen && playingBack) y += 10 * Math.Min(1, playTime * 12);
@@ -197,15 +211,31 @@ public partial class Machine
             Mid(x + 7, y + 8, 118, cell.Trait.ToString().ToUpperInvariant(), 16, tint == Ivory ? Milk : Ink, mono);
             Mid(x + 12, y + 29, 108, cell.Value.ToString(), 57, Ink, bold);
             Text(x + 11, y + 93, $"0{i + 1}", 15, Steel, 36, mono);
-            for (int k = 0; k < 9; k++) Box(x + 67 + 6 * k, y + 96, 2 + k % 3, 10, Steel);
-            if (chosen) Lamp(x + 115, y + 46, Orange, true, 5);
+            string link = i == lead ? "LEAD" : partner == i ? "UNLINK" : matches ? "+ LINK" : "";
+            if (link.Length == 0 && !playingBack && game.Playing)
+            {
+                var others = Enumerable.Range(0, cards.Length).Where(j => game.CanLink(i, j)).Select(j => j + 1);
+                string slots = string.Join(" ", others);
+                if (slots != "") link = "↔ " + slots;
+            }
+            if (link != "")
+            {
+                Box(x + 39, y + 89, 82, 24, chosen ? edge : matches ? Sky : Steel);
+                Mid(x + 41, y + 91, 78, link, 16, chosen || matches ? Ink : Milk, mono);
+            }
+            else for (int k = 0; k < 9; k++) Box(x + 67 + 6 * k, y + 96, 2 + k % 3, 10, Steel);
+            if (chosen) Lamp(x + 115, y + 46, edge, true, 5);
             string tip = cell.Trait.Describe();
             if (Over(shell.Grow(6)) && game.Playing && !playingBack)
             {
                 var check = game.Preview(i);
                 tip += $" Forecast +{Num(check.Score)} with {check.Energy} energy left.";
             }
+            if (matches && Over(shell.Grow(6)))
+                tip += $" Link with #{lead + 1} for +{Num(game.Preview(lead, partner: i).Score)}. Link costs {new Feed(cards[lead], cell).LinkCost}E. Spend both, draw one.";
+            else if (link.StartsWith("↔")) tip += " The numbers beside the arrows show matching hand slots.";
             Register(shell.Grow(6), Cmd.Pick, i, tip);
+            if (matches) Register(new(x + 36, y + 86, 90, 31), Cmd.Link, i, tip);
         }
 
         Bevel(new(808, 580, 778, 222), Case);

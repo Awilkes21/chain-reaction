@@ -2,9 +2,9 @@ using Circuit;
 using System.Diagnostics;
 using static Circuit.Part;
 
-if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep"))
+if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks"))
 {
-    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open]  |  runs [count] [seed]  |  sweep [count] [seed]");
+    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]");
     return;
 }
 bool traceMode = args[0] == "trace";
@@ -12,7 +12,7 @@ uint start = 1;
 int n = 100;
 if (args.Length > 1 && (traceMode ? !uint.TryParse(args[1], out start) :
     !int.TryParse(args[1], out n) || n is < 1 or > 10_000_000) ||
-    args.Length > 2 && (traceMode ? args[2] is not ("pulse" or "swarm" or "power" or "general" or "fixed" or "solo" or "open") :
+    args.Length > 2 && (traceMode ? args[2] is not ("pulse" or "swarm" or "power" or "general" or "fixed" or "solo" or "open" or "links" or "draft") :
     !uint.TryParse(args[2], out start)))
 {
     Console.Error.WriteLine("Use a count of 1 to 10000000, a uint seed and a listed bot.");
@@ -20,16 +20,18 @@ if (args.Length > 1 && (traceMode ? !uint.TryParse(args[1], out start) :
     return;
 }
 var clock = Stopwatch.StartNew();
-if (args[0] == "sweep") Sweep(n, start);
+if (args[0] == "hands") Hands(n, start);
+else if (args[0] == "sweep") Sweep(n, start);
 else if (args[0] == "trace") Play(start, args.ElementAtOrDefault(2) ?? "general", true);
 else
 {
-    foreach (string bot in new[] { "fixed", "general", "pulse", "swarm", "power", "solo", "open" })
+    string[] bots = args[0] == "decks" ? ["general", "links", "draft"] : ["fixed", "general", "pulse", "swarm", "power", "solo", "open"];
+    foreach (string bot in bots)
     {
         int[] clears = new int[Run.Rounds.Length];
         var scores = new List<long>();
         var parts = Catalog.Parts.Keys.ToDictionary(p => p, _ => 0);
-        int bypasses = 0, hits = 0, caps = 0;
+        int bypasses = 0, hits = 0, caps = 0, shots = 0, pairs = 0;
         for (uint i = 0; i < n; i++)
         {
             var g = Play(start + i, bot, false, r =>
@@ -40,15 +42,43 @@ else
                 foreach (var e in r.Events)
                     if (e.Kind == ActionKind.Hit) parts[e.Part!.Value]++;
             });
+            shots += g.S.Fired;
+            pairs += g.S.Linked;
             scores.Add(g.S.Best);
             for (int j = 0; j < (g.S.Phase == Phase.Won ? clears.Length : g.S.Index); j++) clears[j]++;
         }
         scores.Sort();
-        Console.WriteLine($"{bot,-8} cumulative clears [{string.Join(", ", clears)}] of {n}. Peak shot p10/50/90 {scores[n / 10]}/{scores[n / 2]}/{scores[n * 9 / 10]}. Dry {bypasses}/{hits + bypasses}. Caps {caps}");
+        Console.WriteLine($"{bot,-8} cumulative clears [{string.Join(", ", clears)}] of {n}. Peak shot p10/50/90 {scores[n / 10]}/{scores[n / 2]}/{scores[n * 9 / 10]}. Dry {bypasses}/{hits + bypasses}. Caps {caps}. Linked shots {pairs}/{shots}");
         Console.WriteLine("  Paid/free hits  " + string.Join(" ", parts.OrderByDescending(kv => kv.Value).Select(k => $"{k.Key}={k.Value}")));
     }
 }
 Console.WriteLine($"Elapsed {clock.Elapsed.TotalSeconds:0.00}s");
+
+static void Hands(int n, uint start)
+{
+    int smaller = 0, special = 0;
+    long single = 0, linked = 0;
+    int improved = 0, possible = 0;
+    for (uint i = 0; i < n; i++)
+    {
+        var game = new Run(start + i);
+        var hand = game.S.Hand;
+        int pick = Enumerable.Range(0, hand.Count).MaxBy(j => game.Preview(j).Score);
+        long points = game.Preview(pick).Score;
+        single += points;
+        long best = -1;
+        for (int a = 0; a < hand.Count; a++)
+            for (int b = 0; b < hand.Count; b++)
+                if (game.CanLink(a, b)) best = Math.Max(best, game.Preview(a, partner: b).Score);
+        if (best >= 0) possible++;
+        if (best > points) improved++;
+        linked += Math.Max(points, best);
+        if (points > game.Preview(hand.FindIndex(c => c.Value == hand.Max(x => x.Value))).Score) smaller++;
+        if (hand[pick].Trait != Trait.Plain) special++;
+    }
+    Console.WriteLine($"Link available {possible}, better than best single {improved}. Mean best with links {linked / (double)n:0.00}.");
+    Console.WriteLine($"Starter board, {n} seeded opening hands. Highest face value beaten {smaller}, special cell picked {special}. Mean best single {single / (double)n:0.00}.");
+}
 
 static void Sweep(int n, uint seed)
 {
@@ -124,8 +154,23 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
             if (!g.Edit(best)) throw new Exception(g.Error);
         }
         int index = Enumerable.Range(0, s.Hand.Count).MaxBy(i => g.Preview(i).Score);
+        int? partner = null;
+        if (bot is "links" or "draft")
+        {
+            long bestSingle = g.Preview(index).Score;
+            long bestScore = bestSingle;
+            for (int a = 0; a < s.Hand.Count; a++)
+                for (int b = 0; b < s.Hand.Count; b++)
+                {
+                    if (!g.CanLink(a, b)) continue;
+                    long score = g.Preview(a, partner: b).Score;
+                    if (score <= bestScore) continue;
+                    (index, partner, bestScore) = (a, b, score);
+                }
+        }
+        if (trace && partner is int link) Console.WriteLine($"Link with {s.Hand[link]}");
         if (trace) Console.WriteLine($"\nRound {s.Index + 1} / shot {s.Used + 1}  {s.Hand[index]}   {string.Join(" ", s.Rack.Board.Select(c => c == null ? "." : c.Kind + (c.Cross ? "/" : "")))}");
-        var result = g.Fire(index);
+        var result = g.Fire(index, partner);
         measure?.Invoke(result);
         if (trace)
         {
@@ -155,6 +200,22 @@ static Run Play(uint seed, string bot, bool trace, Action<Result>? measure = nul
                 };
                 for (int j = 0; j < 3; j++)
                 {
+                    // Reserve the second purchase for a compatible cell when affordable.
+                    if (bot == "draft" && j == 1 && s.Draft.Length > 0 && s.Cash >= 3)
+                    {
+                        int pick = Enumerable.Range(0, s.Draft.Length).MaxBy(k =>
+                            Deck.Links(s.Cells, s.Draft[k]) * 4 + s.Draft[k].Value);
+                        var candidate = s.Draft[pick];
+                        int drop = Enumerable.Range(0, s.Cells.Count)
+                            .Where(k => s.Cells[k].Trait == Trait.Plain && !s.Cells[k].LinksWith(candidate))
+                            .OrderBy(k => Deck.Links(s.Cells, s.Cells[k], k)).ThenBy(k => s.Cells[k].Value)
+                            .FirstOrDefault(-1);
+                        if (g.DraftCell(pick, drop == -1 ? null : drop))
+                        {
+                            if (trace) Console.WriteLine($"Draft {candidate} replacing index {drop}");
+                            continue;
+                        }
+                    }
                     var id = Enumerable.Range(0, 6).Where(i => s.Stock[i] is Offer item && Rank(item) > 0 && item.Price <= s.Cash)
                         .OrderByDescending(i => Rank(s.Stock[i]!)).FirstOrDefault(-1);
                     if (id >= 0 && g.Buy(id)) { if (trace) Console.WriteLine($"Buy {id}"); continue; }

@@ -1,11 +1,11 @@
 namespace Circuit;
 
-public enum ActionKind { Input, Travel, Hit, Merge, Bypass, Copy, Burn, Blueprint, Limit, Output, Focus, Bonus }
+public enum ActionKind { Input, Link, Travel, Hit, Merge, Bypass, Copy, Burn, Blueprint, Limit, Output, Focus, Bonus }
 public readonly record struct PulseEvent(ActionKind Kind, int Slot, long Before, long After, int Energy,
-    int From = -1, Part? Part = null, Plan? Plan = null, long Points = 0, int Generation = 0);
+    int From = -1, Part? Part = null, Plan? Plan = null, long Points = 0, int Generation = 0, Cell? Cell = null);
 
 public sealed record Shot(Chip?[] Board, Cell Cell, int Track = 0, int Energy = 7,
-    uint Seed = 0, Plan[]? Plans = null, TestLoad Load = TestLoad.Normal);
+    uint Seed = 0, Plan[]? Plans = null, TestLoad Load = TestLoad.Normal, Cell? Partner = null);
 
 public sealed record Result(Chip?[] Board, List<PulseEvent> Events, long Score, int Energy,
     int Cash, int Hits, int Outputs, int Bypasses, bool Limited);
@@ -26,6 +26,7 @@ public static class Engine
         if (shot.Board.Length != Slots || shot.Board.Any(c => !Valid(c)) ||
             shot.Track is < 0 or > 1 || shot.Energy is < 0 or > MaxEnergy ||
             !Enum.IsDefined(shot.Load) || !Enum.IsDefined(shot.Cell.Trait) ||
+            shot.Partner is Cell other && (!Enum.IsDefined(other.Trait) || !shot.Cell.LinksWith(other)) ||
             plans.Distinct().Count() != plans.Length || plans.Any(p => !Catalog.Prints.ContainsKey(p)))
             throw new ArgumentException("Invalid machine, cell, load, energy or blueprints.");
 
@@ -33,8 +34,10 @@ public static class Engine
         var rack = (Chip?[])shot.Board.Clone();
         var log = new List<PulseEvent>(48);
         var cell = shot.Cell;
-        int energy = Math.Min(MaxEnergy, shot.Energy + (cell.Trait == Trait.Charged ? 3 : 0));
-        int cash = cell.Trait == Trait.Gold ? 2 : 0;
+        var feed = new Feed(cell, shot.Partner);
+        int energy = Math.Min(MaxEnergy, shot.Energy + 3 * feed.Count(Trait.Charged));
+        if (energy < feed.LinkCost) throw new ArgumentException("Insufficient starting energy to link.");
+        int cash = 2 * feed.Count(Trait.Gold);
         int hits = 0, bypass = 0, outputs = 0, positive = 0, tracks = 0, created = 1;
         bool limited = false, tripped = false, aftershock = false, echoed = false;
         long score = 0;
@@ -54,10 +57,16 @@ public static class Engine
             log.Add(new(ActionKind.Blueprint, slot, before, after, energy, Plan: plan));
 
         List<Arrival>[] queue = [[], []];
-        var input = new Signal(Bound(cell.Value, -1), cell.Trait);
-        log.Add(new(ActionKind.Input, shot.Track - 2, cell.Value, input.Value, energy));
+        long lead = Bound(cell.Value, -1);
+        var input = new Signal(shot.Partner == null ? lead : Bound(feed.Value, -1), cell.Trait, SecondTrait: shot.Partner?.Trait);
+        log.Add(new(ActionKind.Input, shot.Track - 2, cell.Value, lead, energy, Cell: cell));
+        if (shot.Partner is Cell partner)
+        {
+            energy -= feed.LinkCost;
+            log.Add(new(ActionKind.Link, shot.Track - 2, lead, input.Value, energy, Cell: partner));
+        }
         queue[shot.Track].Add(new(input, shot.Track - 2));
-        if (cell.Trait == Trait.Twin)
+        for (int copy = 0; copy < feed.Count(Trait.Twin); copy++)
         {
             queue[1 - shot.Track].Add(new(input.Copy(), -1 - shot.Track));
             created++;
@@ -134,7 +143,7 @@ public static class Engine
                                 var fx = spec.Fire(new Contact(s, chip, energy, dice.Pick(4)));
                                 energy = Math.Min(MaxEnergy, energy + fx.Supply);
                                 long v = fx.Value;
-                                if (s.Trait == Trait.Live && price > 0 && pass == 0) v += 2;
+                                if (price > 0 && pass == 0) v += s.LiveBonus;
                                 if (retrofit && chip.Kind == Part.Bias)
                                 {
                                     int extra = Catalog.BiasValue(plans.Length) - Catalog.BiasValue(0);
@@ -155,7 +164,12 @@ public static class Engine
                                 local++;
                                 chip = chip with { Hits = chip.Hits + 1, Memory = Bound(fx.Memory, slot) };
                                 rack[slot] = fx.Burn ? null : chip;
-                                s = s with { Value = Bound(v, slot), Trait = fx.Convert ?? s.Trait };
+                                s = s with
+                                {
+                                    Value = Bound(v, slot),
+                                    Trait = fx.Convert ?? s.Trait,
+                                    SecondTrait = fx.Convert == null ? s.SecondTrait : null
+                                };
                                 log.Add(new(ActionKind.Hit, slot, before, s.Value, energy,
                                     Part: chip.Kind, Generation: s.Generation));
                                 if (fx.Burn)

@@ -14,10 +14,23 @@ public enum Plan
 }
 public enum TestLoad { Normal, Sag, Friction, Limiter }
 
-public readonly record struct Cell(int Value, Trait Trait = Trait.Plain);
-public sealed record Chip(Part Kind, bool Cross = false, int Hits = 0, long Memory = 0);
-public readonly record struct Signal(long Value, Trait Trait, int Generation = 0)
+public readonly record struct Cell(int Value, Trait Trait = Trait.Plain)
 {
+    public bool LinksWith(Cell other) => Math.Abs((long)Value) == Math.Abs((long)other.Value) ||
+        (Trait != Trait.Plain && Trait == other.Trait);
+}
+
+// A compatible pair is one input. The lead cell sets its polarity.
+public readonly record struct Feed(Cell Lead, Cell? Partner = null)
+{
+    public int LinkCost => Partner is Cell other && other.Trait != Lead.Trait ? 3 : 0;
+    public long Value => Lead.Value + Math.Sign(Lead.Value) * Math.Abs((long)(Partner?.Value ?? 0));
+    public int Count(Trait trait) => (Lead.Trait == trait ? 1 : 0) + (Partner?.Trait == trait ? 1 : 0);
+}
+public sealed record Chip(Part Kind, bool Cross = false, int Hits = 0, long Memory = 0);
+public readonly record struct Signal(long Value, Trait Trait, int Generation = 0, Trait? SecondTrait = null)
+{
+    public int LiveBonus => (Trait == Trait.Live ? 2 : 0) + (SecondTrait == Trait.Live ? 2 : 0);
     public Signal Copy() => this with { Generation = Generation + 1 };
 }
 

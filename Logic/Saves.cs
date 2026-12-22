@@ -22,6 +22,7 @@ public static class Saves
             (uint)s.Carry > 4 || (uint)s.Cash > 10000 || (uint)s.Rerolls > 1024 ||
             s.Points < 0 || s.Total < s.Points || s.Total > 10_000_000_000_000 ||
             s.Cells.Count is < Run.HandSize or > Shop.MaxDeck || s.Pile.Count > Shop.MaxDeck ||
+            s.Linked < 0 || s.Linked > s.Fired || s.Fired > Run.Shots * Run.Rounds.Length ||
             s.Hand.Count > Run.HandSize || !s.Cells.Concat(s.Hand).Concat(s.Pile).All(Deck.Valid) ||
             s.Plans.Any(p => !Enum.IsDefined(p)) || s.Plans.Distinct().Count() != s.Plans.Count ||
             !s.Rack.Valid()) throw new InvalidDataException("Corrupt or incompatible save.");
@@ -30,8 +31,10 @@ public static class Saves
         bool last = s.Index == Run.Rounds.Length - 1;
         if (s.Phase != (cleared ? (last ? Phase.Won : Phase.Shopping)
                 : s.Used == Run.Shots ? Phase.Lost : Phase.Playing) ||
-            (s.Phase == Phase.Playing && s.Hand.Count == 0) ||
+            (s.Phase == Phase.Playing && s.Hand.Count < Run.HandSize - s.Used * 2) ||
             s.Stock.Length != (s.Phase == Phase.Shopping ? 6 : 0) ||
+            (s.Draft.Length != 0 && (s.Draft.Length != 3 || s.Stock.Length != 6 ||
+                s.Stock[5]?.Cell != s.Draft[0] || !s.Draft.All(Deck.Valid))) ||
             s.Stock.OfType<Offer>().Any(o => o.Price is < 1 or > 20 ||
                 (o.Cell != null ? 1 : 0) + (o.Part != null ? 1 : 0) + (o.Plan != null ? 1 : 0) != 1 ||
                 o.Part is Part p && !Enum.IsDefined(p) ||

@@ -16,6 +16,21 @@ public static class Shop
         _ => throw new ArgumentOutOfRangeException()
     };
 
+    // Keep the old stock roll as option one. A separate stream adds two choices that
+    // fit this deck. Snapshot all three so workshop edits cannot secretly reroll them.
+    public static Cell[] Draft(uint seed, Cell first, IReadOnlyList<Cell> deck)
+    {
+        var dice = new Dice(seed);
+        var traits = Enum.GetValues<Trait>().Where(t => t != Trait.Plain && t != first.Trait).ToList();
+        dice.Shuffle(traits);
+        static Cell Make(int value, Trait trait) => new(trait == Trait.Inverse ? -value : value, trait);
+        int magnitude = Math.Abs(deck[dice.Pick(deck.Count)].Value);
+        var match = Make(magnitude, traits[0]);
+        var familiar = traits.Skip(1).FirstOrDefault(t => deck.Any(c => c.Trait == t), traits[1]);
+        var third = Make(deck.Any(c => c.Trait == familiar) ? 4 + dice.Pick(6) : magnitude, familiar);
+        return [first, match, third];
+    }
+
     public static Offer?[] Draw(uint seed, IReadOnlyList<Plan> owned)
     {
         Dice dice = new(seed);
@@ -47,6 +62,14 @@ public static class Deck
         var pile = deck.ToList();
         new Dice(seed).Shuffle(pile);
         return pile;
+    }
+
+    public static int Links(IReadOnlyList<Cell> cells, Cell candidate, int ignore = -1)
+    {
+        int n = 0;
+        for (int i = 0; i < cells.Count; i++)
+            if (i != ignore && cells[i].LinksWith(candidate)) n++;
+        return n;
     }
 
     public static bool Valid(Cell cell) => Enum.IsDefined(cell.Trait) &&

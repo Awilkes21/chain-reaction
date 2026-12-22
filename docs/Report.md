@@ -18,7 +18,7 @@ The Godot scene draws the instrument directly. It uses generated panels, cables,
 
 ## Verification
 
-Godot 4.8 .NET built the project through its editor build path on Windows with the workspace .NET 10 SDK. The solution compiled with no warnings or errors. All 42 xUnit cases passed, including a 1,000-board repeatability test, a deliberately saturated copy circuit, a win that reloads before each shot, disk replacement and economic failure paths.
+Godot 4.8 .NET built the project through its editor build path on Windows with the workspace .NET 10 SDK. The solution compiled with no warnings or errors. All 55 xUnit cases passed, including a 1,000-board repeatability test, a deliberately saturated copy circuit, a win that reloads before each shot, disk replacement and economic failure paths.
 
 The separate Godot scene audit exercises mouse placement, drag, crossing, undo, preview, help, firing, a shop purchase, keyboard navigation, defeat, restart, seed entry and victory. It runs headlessly and on a rendered viewport without touching the player save. The seed 27 win recorded 5,167 points, 22 shots, 99 part hits and a best shot of 499. Its final round scored 1,436 against 1,150. The exact actions are in [ShiftTests](../Tests/ShiftTests.cs) and [the input audit](../Game/Audit.cs). The bot named general uses a different sequence.
 
@@ -43,6 +43,22 @@ The 7,000 runs took about 4.2 seconds locally in Release. No shot reached the ex
 The general policy explicitly skips Bus, Rectifier, Tap and Fuse, so zero use there is a policy artifact. The open policy used all 16 parts. Bus saw 537 hits, Delay 684 and Fuse 830, compared with 16,259 for starter Gain. Counts are confounded by availability, lifespan and survival. Investigate Bus discovery before increasing its numbers.
 
 Run `.\Play.cmd lab sweep 100000 1` to reproduce a separate stress sample of fully populated machines with randomized routing, energy, challenge, traits and prints. The sample took approximately 0.67 seconds locally. Median output was 142 and p99 was 4,596. The largest result was 207,380 at zero-based board 44,473. Its negative input, Rectifier, Turbines, Echo and Fuse warrant specific balance work. These boards need not be attainable in one run. 24,619 had a bypass, the longest trace had 212 events, and no score-sum, energy, hit-count or output-count invariant failed. No random case reached the cap. Targeted tests do force it. No unbounded energy loop was observed. Energy resets each firing except for bounded Flywheel carry.
+
+## Deckbuilding iteration
+
+The initial hand let the highest printed number tie or win in 954 of 1,000 openings. Link two matching cells to trade hand size for a combined input. A three-way draft with optional replacement makes matching values and building around a trait deliberate choices. The input audit also checks a linked shot, sorted draw pile and shop replacement on seed 9. The old seed 27 victory still works.
+
+`.\Play.cmd lab hands 1000 1` evaluates all legal ordered pairs and single inputs on the starting board. At least one link was available in 581 hands. In 405 hands a link beat the best single. Mean best opening output increased from 36.70 to 41.71. These comparisons ignore future hand value and cash.
+
+`.\Play.cmd lab decks 1000 1` repeats the original general policy alongside two variants on the same seeds. All three optimize the layout for a single cell first. Links then tests whether a pair strictly improves the immediate shot. Draft also reserves the second shopping decision for a cell when affordable, favoring compatible partners and replacing poorly connected Plain cells.
+
+| Policy | Wins | Linked shots | Median peak |
+| --- | ---: | ---: | ---: |
+| General, singles | 806 | 0 of 16,466 | 1,096 |
+| Links | 875 | 3,825 of 15,831 | 1,360 |
+| Draft and links | 819 | 8,386 of 16,759 | 1,011 |
+
+Free links produced 956 wins for Links. Removing the replacement draw reduced that to 950 and penalized Draft more. Charging 2 energy for mixed traits produced 925. Charging 3 gives a reason to specialize and lets Charged cover the cost exactly. Draft now plays a pair about half the time, but investing in parts first still wins more often. These bots are greedy and do not model planning for a future round or redraw.
 
 ## Prioritized backlog
 
