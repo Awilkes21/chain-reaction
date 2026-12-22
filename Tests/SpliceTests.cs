@@ -92,6 +92,22 @@ public class SpliceTests
     }
 
     [Fact]
+    public void GuaranteeTracksTheChosenCopyEvenWhenItsTwinIsAlreadyInHand()
+    {
+        // Pick the last position of the unmarked shuffle, then put a duplicate
+        // in the second position. A value match would leave only one in hand.
+        var deck = Deck.Starter();
+        const uint seed = 37;
+        var original = Deck.Shuffle(deck, seed);
+        int marked = deck.IndexOf(original[^1]);
+        deck[marked] = original[1];
+        var dealt = Deck.Shuffle(deck, seed, marked);
+        Assert.Equal(2, dealt.Take(Run.HandSize).Count(c => c == original[1]));
+        Assert.Equal(original[0], dealt[^1]);
+        Assert.Equal(original.Skip(1).SkipLast(1), dealt.Skip(1).SkipLast(1));
+    }
+
+    [Fact]
     public void InvalidPrimingStateIsRejected()
     {
         var g = RunTests.Clear();

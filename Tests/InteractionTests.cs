@@ -27,6 +27,22 @@ public class InteractionTests
     }
 
     [Fact]
+    public void MovingBusOntoTheCopySideKeepsAPartnerWithoutChangingOutput()
+    {
+        var board = new Chip?[12];
+        board[0] = new(Bus);
+        var shot = new Shot(board, new(4, Trait.Twin), Partner: new(4, Trait.Charged), Plans: [Plan.Return]);
+        var lead = Engine.Run(shot);
+        (board[0], board[1]) = (board[1], board[0]);
+        var copy = Engine.Run(shot);
+        Assert.Equal(44, lead.Score);
+        Assert.Equal(lead.Score, copy.Score);
+        Assert.Equal(HeldCell.None, lead.Kept);
+        Assert.Equal(HeldCell.Partner, copy.Kept);
+        Assert.Equal(lead.Energy + 1, copy.Energy);
+    }
+
+    [Fact]
     public void AnUnpoweredBusCannotStealTheOtherLane()
     {
         var board = new Chip?[12];
