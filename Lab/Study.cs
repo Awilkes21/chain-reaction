@@ -4,7 +4,7 @@ using Circuit;
 // count separate stock rolls, successful transactions and subsequent hits.
 internal sealed class Study
 {
-    public static readonly string[] Policies = ["rookie", "standard", "deep", "adaptive", "stock", "draft", "specialist", "cut"];
+    public static readonly string[] Policies = ["rookie", "standard", "deep", "adaptive", "stock", "draft", "specialist", "cut", "skip", "simple"];
     public int Depth { get; }
     readonly string policy;
     readonly int force;
@@ -15,7 +15,7 @@ internal sealed class Study
         force = name.StartsWith("take") || name.StartsWith("pass") ? int.Parse(name[4..]) : -1;
         omit = name.StartsWith("pass");
         if (!Policies.Contains(name) && (force < 0 || force > 4)) throw new ArgumentException("Study policies: " + string.Join(", ", Policies) + ", take0..4 or pass0..4");
-        Depth = name switch { "rookie" or "stock" => 18, "deep" => 210, _ => 70 };
+        Depth = name switch { "rookie" or "stock" or "simple" => 18, "deep" => 210, _ => 70 };
     }
 
     sealed class Stage
@@ -40,6 +40,7 @@ internal sealed class Study
     readonly HashSet<string> owned = [], activated = [];
     readonly List<long> peaks = [];
     readonly int[] played = new int[6], services = new int[5];
+    int splices;
     int shots, low, linked, shops, drafts, swaps, lateShots, lateLower, lateLinked, lateRewire, redraws;
     int solo, multi, inverse, late, charged, live;
     bool sparse, recovered, behind;
@@ -133,6 +134,13 @@ internal sealed class Study
     public int Purchase(Run g)
     {
         var s = g.S;
+        if (s.SpliceReady && policy is not ("skip" or "simple"))
+        {
+            int pick = Enumerable.Range(0, s.Draft.Length).MaxBy(i => Potential(g, s.Draft[i]) + 2 * Deck.Links(s.Cells, s.Draft[i]));
+            int slot = Enumerable.Range(0, s.Cells.Count).Where(i => s.Cells[i].Trait != s.Draft[pick].Trait)
+                .OrderByDescending(i => 2 * Math.Abs(s.Cells[i].Value) - Potential(g, s.Cells[i])).FirstOrDefault(-1);
+            if (slot >= 0 && g.Splice(pick, slot)) splices++;
+        }
         if (force >= 0 && !omit && s.Index == 0)
         {
             var offer = s.Stock[force]!;
@@ -263,7 +271,7 @@ internal sealed class Study
             return a.Length == 0 ? "-" : string.Join("/", new[] { 1, 5, 9 }.Select(p => a[a.Length * p / 10].ToString("0.00")));
         }
         string Join(IEnumerable<int> a) => string.Join("/", a);
-        Console.WriteLine($"{policy} {start}+{n} clear={Join(stages.Select(r => r.Cleared))} peak={Quantiles(peaks.Select(x => (double)x))} shots={shots} lower={low} links={linked} redraws={redraws} late={lateShots}/{lateLower}/{lateLinked}/{lateRewire} shops={shops} drafts={drafts} swaps={swaps} services={Join(services)} played={Join(played)}");
+        Console.WriteLine($"{policy} {start}+{n} clear={Join(stages.Select(r => r.Cleared))} peak={Quantiles(peaks.Select(x => (double)x))} shots={shots} lower={low} links={linked} redraws={redraws} late={lateShots}/{lateLower}/{lateLinked}/{lateRewire} shops={shops} splices={splices} drafts={drafts} swaps={swaps} services={Join(services)} played={Join(played)}");
         if (force < 0)
         {
             foreach (var r in stages) Console.WriteLine($" R{Array.IndexOf(stages, r) + 1} n={r.Total.Count} fail={r.Total.Count - r.Cleared} one={r.Single} first={Quantiles(r.First)} total={Quantiles(r.Total)} traits={Join(r.Traits)} pairs={r.Pairs}");

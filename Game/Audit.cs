@@ -229,10 +229,35 @@ public partial class Machine
             await Snap("draft");
             int balance = S.Cash;
             var take = S.Draft[1];
-            Tap(1050, 715);
+            Tap(800, 715);
             if (sheet != Sheet.None || S.Stock[5] != null || S.Cash != balance - 3 || S.Cells.Count != 10 ||
                 S.Cells[1] != take) throw new Exception("Draft replacement");
+            if (S.Primed != 1) throw new Exception("Paid opening draw");
             uint linkSeed = S.Seed;
+            // Exercise an actual free splice on the same shelf and resume the save.
+            game = new Run(linkSeed);
+            last = null;
+            ResetHand();
+            while (game.Playing) KeyPress(Key.Space);
+            await Frame();
+            Tap(1434, 417);
+            await Frame();
+            Tap(1035, 505); // Plain 9
+            await Frame();
+            Tap(368, 288);
+            await Inspect(1178, 717, "splice");
+            var spliced = Deck.Splice(S.Cells[8], S.Draft[0].Trait);
+            balance = S.Cash;
+            Tap(1178, 717);
+            if (sheet != Sheet.None || S.Primed != 8 || S.Cells[8] != spliced || S.Cash != balance) throw new Exception("Splice");
+            await Snap("primed");
+            game = Saves.Decode(Saves.Encode(game));
+            if (!game.Next() || !S.Hand.Contains(spliced)) throw new Exception("Guaranteed draw");
+            ResetHand();
+            var nextCard = S.Pile[0];
+            KeyPress(Key.R);
+            if (S.Hand[selected] != nextCard) throw new Exception("Forecast redraw");
+            await Snap("nextCard");
             // Exercise the actual shop and the bench display independently of the winning route.
             game = Enumerable.Range(1, 100).Select(seed =>
             {
@@ -250,7 +275,7 @@ public partial class Machine
             await Snap("jitter");
             Act(Cmd.Undo);
             if (mark != PartMark(S.Rack.Bench[0]!)) throw new Exception("Jitter rerolled on undo");
-            GD.Print($"Audit passed. {win} Grid, Reclaimer and both endings verified. Links and draft verified on seed {linkSeed}, Jitter on {S.Seed}.");
+            GD.Print($"Audit passed. {win} Grid, Reclaimer and both endings verified. Links, draft and splice verified on seed {linkSeed}, Jitter on {S.Seed}.");
             await ToSignal(GetTree().CreateTimer(1.1), SceneTreeTimer.SignalName.Timeout);
             GetTree().Quit();
         }

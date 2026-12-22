@@ -190,12 +190,14 @@ public partial class Machine
         var cards = playingBack ? oldHand : S.Hand.ToArray();
         int lead = playingBack ? firedIndex : selected;
         string hint = partner is int p ? $"LINKED   {cards[lead].Value}  &  {cards[p].Value}   →   {new Feed(cards[lead], cards[p]).Value}" :
-            "Right-click a match to link";
-        Text(195, 600, hint, 18, partner == null ? Pale : Sky, 248);
+            "Right-click to link";
+        Text(195, 600, hint, 17, partner == null ? Pale : Sky, 175);
         bool coupled = (game.Cores & Core.Coupler) != 0;
-        Register(new(192, 590, 246, 39), Cmd.Info, tip: "Match numbers ignoring sign or share a non-Plain trait. Keep the first sign and both effects. " +
+        Register(new(192, 590, 180, 39), Cmd.Info, tip: "Match numbers ignoring sign or share a non-Plain trait. Keep the first sign and both effects. " +
             (coupled ? "Coupler links for free and draws up to two replacements." : "Different traits cost 3E. Draw one replacement."));
-        Button(451, 594, 110, 34, $"PILE  {S.Pile.Count}", Cmd.Pile, "Inspect remaining cells in sorted order.", size: 16, enabled: !peek);
+        Cell? next = game.Playing && !playingBack && S.Pile.Count > 0 ? S.Pile[0] : null;
+        string draw = next is Cell c ? $"NEXT   {c.Trait.ToString().ToUpperInvariant()} {c.Value}" : $"PILE   {S.Pile.Count}";
+        Button(377, 594, 186, 34, draw, Cmd.Pile, $"Reserve of {S.Pile.Count}. The next cell replaces a fired or discarded input. Click to inspect the pile.", color: next is Cell top ? Tint(top.Trait) : null, size: 16, enabled: !peek);
         Button(575, 594, 197, 34, S.Vent ? "REDRAW USED" : "REDRAW   [R]", Cmd.Redraw,
             "Discard the selected cell and draw another. Once per round.", size: 17,
             enabled: !S.Vent && S.Pile.Count > 0 && !peek);

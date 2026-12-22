@@ -131,7 +131,7 @@ public partial class Machine
             Button(1142, 636, 393, 70, "CONNECT   [ENTER]", Cmd.Next,
                 canEnter ? "Begin this round. All unspent cash carries over." : "Only lit traces conduct.", color: Orange, size: 29, enabled: canEnter);
             Mid(1139, 727, 399, !canEnter ? "Choose a station on a lit trace." : S.Credits > 0 ?
-                $"Leaving now forfeits {S.Credits} free {(S.Credits == 1 ? "action" : "actions")}." : "Esc returns to the shop.", 18, S.Credits > 0 ? Amber : Pale);
+                $"Leaving now forfeits {S.Credits} free {(S.Credits == 1 ? "action" : "actions")}." : S.SpliceReady ? "Unused free splice. Esc returns to shop." : "Esc returns to the shop.", 18, S.Credits > 0 ? Amber : Pale);
         }
         else Button(1142, 661, 393, 70, "BACK   [G]", Cmd.Close, color: Ivory, size: 26);
     }

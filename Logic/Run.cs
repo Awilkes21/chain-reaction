@@ -92,6 +92,8 @@ public sealed class State
     public List<Cell> Pile { get; set; } = [];
     public Offer?[] Stock { get; set; } = [];
     public Cell[] Draft { get; set; } = [];
+    public bool SpliceReady { get; set; }
+    public int? Primed { get; set; }
 }
 
 public sealed partial class Run
@@ -108,6 +110,7 @@ public sealed partial class Run
     public Round Round => RoundAt(Current);
     public int Energy => S.Capacity + S.Carry - (Round.Load == TestLoad.Sag && !S.FullPower ? 2 : 0);
     public uint ShotSeed => Stream(2, S.Used);
+    public static bool SpliceShop(int index) => index is 0 or 2 or 5;
     public int RollCost => 1 + S.Rerolls;
     public bool CanUndo => edits.Count > 0;
     public bool Playing => S.Phase == Phase.Playing;
@@ -185,7 +188,9 @@ public sealed partial class Run
         S.Points = 0;
         S.Stock = [];
         S.Draft = [];
-        S.Pile = Deck.Shuffle(S.Cells, Stream(1, 0));
+        S.Pile = Deck.Shuffle(S.Cells, Stream(1, 0), S.Primed);
+        S.SpliceReady = false;
+        S.Primed = null;
         S.Hand = S.Pile.GetRange(0, HandSize);
         S.Pile.RemoveRange(0, HandSize);
         static Chip? Clear(Chip? c) => c is null ? null : c with { Hits = 0, Memory = 0 };
@@ -313,7 +318,12 @@ public sealed partial class Run
             S.Credits = MaxCredits;
             S.Cash += S.LastReward;
             S.Phase = S.Index == Rounds.Length - 1 ? Phase.Won : Phase.Shopping;
-            if (Shopping) { clearingShot = input; Restock(); }
+            if (Shopping)
+            {
+                S.SpliceReady = SpliceShop(S.Index);
+                clearingShot = input;
+                Restock();
+            }
         }
         else if (S.Used >= Shots) S.Phase = Phase.Lost;
         return r;
@@ -340,6 +350,27 @@ public sealed partial class Run
         return true;
     }
 
+    public bool Splice(int pick, int index)
+    {
+        if (!Shopping || !S.SpliceReady || (uint)pick >= S.Draft.Length || (uint)index >= S.Cells.Count || S.Stock[5]?.Cell == null)
+            return Fail("No splice available.");
+        var original = S.Cells[index];
+        var trait = S.Draft[pick].Trait;
+        if (original.Trait == trait) return Fail("Choose a different trait.");
+        S.Cells[index] = Deck.Splice(original, trait);
+        FinishDraft(index);
+        return true;
+    }
+
+    // The first draft after Intake or a boss is dealt next round.
+    void FinishDraft(int index)
+    {
+        if (S.SpliceReady) S.Primed = index;
+        S.SpliceReady = false;
+        S.Stock[5] = null;
+        S.Draft = [];
+    }
+
     public bool DraftCell(int pick, int? replace = null)
     {
         if (!Shopping || (uint)pick >= S.Draft.Length || S.Stock[5] is not { Cell: not null } offer)
@@ -357,8 +388,7 @@ public sealed partial class Run
             S.Cells.Add(S.Draft[pick]);
         }
         S.Cash -= offer.Price;
-        S.Stock[5] = null;
-        S.Draft = [];
+        FinishDraft(replace ?? (S.Cells.Count - 1));
         return true;
     }
 
@@ -394,7 +424,11 @@ public sealed partial class Run
                 S.Cells[i] = Deck.Boost(cell);
                 break;
             case Service.Clone when S.Cells.Count < Shop.MaxDeck: S.Cells.Add(cell); break;
-            case Service.Trim when S.Cells.Count > HandSize: S.Cells.RemoveAt(i); break;
+            case Service.Trim when S.Cells.Count > HandSize:
+                S.Cells.RemoveAt(i);
+                if (S.Primed == i) S.Primed = null;
+                else if (S.Primed > i) S.Primed--;
+                break;
             case Service.Charge when cell.Trait != Trait.Charged:
                 S.Cells[i] = Deck.Charge(cell); break;
             default: return Fail("At limit or already charged.");

@@ -61,12 +61,25 @@ public static class Deck
         new(5), new(6), new(7), new(8), new(9), new(-7, Trait.Inverse)
     ];
 
-    public static List<Cell> Shuffle(IEnumerable<Cell> deck, uint seed)
+    public static List<Cell> Shuffle(IEnumerable<Cell> deck, uint seed, int? primed = null)
     {
         var pile = deck.ToList();
+        if (primed is int i)
+        {
+            // Track the chosen physical cell, even in a deck with duplicates.
+            var positions = Enumerable.Range(0, pile.Count).ToList();
+            new Dice(seed).Shuffle(positions);
+            int position = positions.IndexOf(i);
+            if (position < 0) throw new ArgumentOutOfRangeException(nameof(primed));
+            if (position >= Run.HandSize) (positions[0], positions[position]) = (positions[position], positions[0]);
+            return positions.Select(j => pile[j]).ToList();
+        }
         new Dice(seed).Shuffle(pile);
         return pile;
     }
+
+    public static Cell Splice(Cell original, Trait trait) =>
+        new((trait == Trait.Inverse ? -1 : 1) * Math.Max(1, Math.Abs(original.Value) - 2), trait);
 
     public static int ThinBonus(int count) => Math.Clamp(10 - count, 0, 4);
     public static int Pairs(IReadOnlyList<Cell> cells)

@@ -14,7 +14,7 @@ public partial class Machine : Node2D
     {
         None, Info, Help, Close, Book, Trace, Last, Restart, New, Retry, Seeded, Speed, Sound,
         Pick, Slot, Jack, Inlet, Undo, Fire, Redraw, Next, Buy, Reroll, Service, Deck,
-        Sell, Peek, Page, Skip, Link, Draft, Offer, Add, Replace, Pile, Grid, Station
+        Sell, Peek, Page, Skip, Link, Draft, Offer, Add, Replace, Splice, Pile, Grid, Station
     }
 
     readonly record struct Target(Rect2 Box, Cmd Action, int Id, string Tip);
@@ -423,8 +423,17 @@ public partial class Machine : Node2D
             case Cmd.Draft when game.Shopping && S.Draft.Length > 0:
                 sheet = Sheet.Draft;
                 draftIndex = 0;
+                if (S.SpliceReady && S.Cells[deckIndex].Trait == S.Draft[0].Trait) draftIndex = 1;
                 break;
             case Cmd.Offer when sheet == Sheet.Draft: draftIndex = id; break;
+            case Cmd.Splice when sheet == Sheet.Draft:
+                if (Change(game.Splice(draftIndex, deckIndex), Tone.Cash))
+                {
+                    sheet = Sheet.None;
+                    var cell = S.Cells[deckIndex];
+                    Notify($"{cell.Trait} {cell.Value} will be in the next hand.");
+                }
+                return;
             case Cmd.Add or Cmd.Replace when sheet == Sheet.Draft:
                 if (Change(game.DraftCell(draftIndex, action == Cmd.Add ? null : deckIndex), Tone.Cash))
                 {

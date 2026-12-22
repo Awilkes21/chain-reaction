@@ -72,6 +72,26 @@ public partial class Machine
         return (support != "" ? support : info, detail);
     }
 
+    string CellFit(Cell cell)
+    {
+        bool Has(Part part) => S.Rack.Board.Concat(S.Rack.Bench).Any(c => c?.Kind == part);
+        return cell.Trait switch
+        {
+            Trait.Charged when Has(Part.Turbine) => "Turbine can use the extra 3E.",
+            Trait.Live when Has(Part.Gain) => "Add Live hits before Gain.",
+            Trait.Inverse when Has(Part.Rectifier) => "Lead negative into Rectifier.",
+            Trait.Inverse when (game.Cores & Core.Mirror) != 0 => "Mirror adds a positive copy.",
+            Trait.Twin when Has(Part.Bus) => "Merge both tracks at Bus.",
+            Trait.Twin when Has(Part.Relay) => "Send the Twin copy to Relay.",
+            Trait.Gold => "Two Gold cells pay $4 together.",
+            _ when cell.Value is >= 1 and < 10 && Has(Part.Lens) => "In Lens range before other hits.",
+            _ when cell.Trait == Trait.Inverse => "Link behind a positive lead.",
+            _ when cell.Trait == Trait.Charged => "Pays a mixed link's 3E.",
+            _ when cell.Trait == Trait.Live => "Stack with another Live for +4.",
+            _ => "Try routing both tracks into Bus."
+        };
+    }
+
     string EnergyAdvice()
     {
         int next = S.Capacity + 1;
@@ -104,6 +124,7 @@ public partial class Machine
         string change = delta == 0 ? $"{cell.Trait} {cell.Value} → {after.Trait} {after.Value}. " : "";
         string risk = cell.Trait == Trait.Inverse && service is Service.Trim or Service.Charge &&
             S.Cells.Count(c => c.Trait == Trait.Inverse) == 1 ? "Last Inverse cell. Mirror will have no target. " : "";
+        if (service == Service.Trim && S.Primed == deckIndex) risk += "Removes your guaranteed draw. ";
         if (service == Service.Boost && cell.Value is >= 7 and <= 9) risk += "Boosting loses the Lens triple. ";
         if (count == Run.HandSize) risk += "No reserve for redraws. ";
         if ((game.Cores & Core.ThinFilm) != 0 || delta != 0) change += $"Thin Film would grant {Deck.ThinBonus(count)}E. ";

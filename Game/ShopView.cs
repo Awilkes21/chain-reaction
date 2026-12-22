@@ -5,6 +5,8 @@ namespace Works;
 
 public partial class Machine
 {
+    static string Partners(int count) => count==1 ? "1 partner" : $"{count} partners";
+
     void Storefront()
     {
         Bevel(new(14, 148, 1572, 654), Case);
@@ -19,7 +21,9 @@ public partial class Machine
             _ when game.FreePart => "Archive   /   All blueprints owned. Take one part free.",
             _ => "Archive   /   Take one blueprint free."
         };
-        Text(344, 191, bonus, 18, S.Credits > 0 ? Amber : Pale, 618);
+        if (S.SpliceReady) bonus = "Free splice available. Your first draft starts in the next hand.";
+        else if (S.Primed is int at) bonus = $"Next hand guaranteed   /   {S.Cells[at].Trait} {S.Cells[at].Value}";
+        Text(344, 191, bonus, 18, S.Credits > 0 || S.SpliceReady || S.Primed != null ? Amber : Pale, 618);
         Button(993, 164, 240, 45, "VIEW CIRCUIT", Cmd.Peek, "Inspect your layout before buying.");
         Button(1252, 164, 298, 45, "REROLL   $" + game.RollCost, Cmd.Reroll, "Replace unsold stock. Cost increases by $1 each time.", enabled: S.Cash >= game.RollCost);
         for (int i = 0; i < 6; i++)
@@ -49,7 +53,7 @@ public partial class Machine
             else
             {
                 type = "CELL DRAFT";
-                name = "Choose one";
+                name = S.SpliceReady ? "Free splice" : "Choose one";
                 detail = "";
                 color = Lime;
                 for (int j = 0; j < S.Draft.Length; j++)
@@ -64,7 +68,8 @@ public partial class Machine
             Text(x + 16, 270, name.ToUpperInvariant(), 28, Milk, 207, bold);
             if (o.Cell != null)
             {
-                Button(x + 14, 403, 206, 41, "OPEN DRAFT", Cmd.Draft, "Choose one of three cells to add or swap. Only the purchase costs cash.", color: Lime);
+                Button(x + 14, 403, 206, 41, S.SpliceReady ? "DRAFT  /  SPLICE" : "OPEN DRAFT", Cmd.Draft,
+                    S.SpliceReady ? "Add or swap for $3, or splice a trait for free. Your pick starts in the next hand. Use it before leaving." : "Choose one of three cells to add or swap. Only the purchase costs cash.", color: Lime);
                 continue;
             }
             var advice = OfferAdvice(o);
@@ -79,14 +84,18 @@ public partial class Machine
         Bevel(new(40, 477, 950, 229), Ink, true);
         Text(57, 490, "CELL WORKSHOP", 21, Milk);
         int n = S.Cells.Count;
-        static string Chance(int count) => $"{Run.HandSize * 100d / count:0}%";
+        string Chance(int count)
+        {
+            int reserved = S.Primed != null && (count == n || deckIndex != S.Primed) ? 1 : 0;
+            return $"{(Run.HandSize - reserved) * 100d / (count - reserved):0}%";
+        }
         bool cut = n > Run.HandSize && Over(new(426, 641, 174, 46));
         Text(253, 492, cut ? $"Remove   /   {n} → {n - 1} cells    •    {Chance(n)} → {Chance(n - 1)} opening draw" :
-            $"{n} cells   /   {Chance(n)} opening draw per cell", 17, cut ? Lime : Pale, 409);
-        Register(new(249, 484, 414, 34), Cmd.Info, tip: "Each individual cell has this chance to be in your five-cell starting hand. Removing weak cells raises it for every cell you keep.");
+            S.Primed != null ? $"{n} cells   /   1 guaranteed   /   {Chance(n)} per other cell" : $"{n} cells   /   {Chance(n)} opening draw per cell", 17, cut ? Lime : Pale, 409);
+        Register(new(249, 484, 414, 34), Cmd.Info, tip: S.Primed != null ? "The marked cell always starts in hand. Other cells compete for the remaining four places." : "Each individual cell has this chance to be in your five-cell starting hand. Removing weak cells raises it for every cell you keep.");
         var chosen = S.Cells[deckIndex];
         int links = Deck.Links(S.Cells, chosen, deckIndex);
-        string reserve = cut ? $"−{links} links   /   {n - 1 - Run.HandSize} reserve" : $"{links} partners   /   {n - Run.HandSize} reserve";
+        string reserve = cut ? $"−{links} links   /   {n - 1 - Run.HandSize} reserve" : $"{Partners(links)}   /   {n - Run.HandSize} reserve";
         Text(682, 492, reserve, 17, Sky, 282);
         for (int i = 0; i < S.Cells.Count; i++)
         {
@@ -96,9 +105,10 @@ public partial class Machine
             Bevel(box, Over(box) ? Milk : Tint(cell.Trait));
             Mid(x + 1, y + 2, 63, cell.Value.ToString(), 22, Ink, mono);
             Mid(x + 2, y + 25, 61, cell.Trait.ToString().ToUpperInvariant(), 12, Ink);
+            if (i == S.Primed) Lamp(x + 58, y + 6, Amber, true, 5);
             if (i == deckIndex) Rim(box.Grow(3), Orange, 3);
             else if (S.Cells[deckIndex].LinksWith(cell)) Rim(box.Grow(3), Sky, 2);
-            Register(box, Cmd.Deck, i, cell.Trait.Describe());
+            Register(box, Cmd.Deck, i, (i == S.Primed ? "Guaranteed in the next hand. " : "") + cell.Trait.Describe());
         }
         string[] verbs = ["+3 VALUE", "COPY", "REMOVE", "CHARGE", "+1 ENERGY"];
 
@@ -151,7 +161,11 @@ public partial class Machine
     void DraftSheet()
     {
         int price = S.Stock[5]!.Price;
-        Text(234, 192, "Pick one cell. Add it to your deck or replace a cell below. Both options cost $" + price + ".", 21, Milk, 1122);
+        bool splice = S.SpliceReady;
+        Text(234, 186, splice ? "Pick one. Add or replace at full value, or splice the trait onto a cell below." :
+            "Pick one cell to add to your deck or replace a cell below.", 22, Milk, 1122);
+        Text(234, 214, splice ? "Splice lowers the target’s magnitude by 2 (minimum 1). Any pick starts in the next hand." :
+            "Compare partners before replacing a cell. Blue outlines mark matches.", 18, splice ? Amber : Pale, 1122);
         for (int i = 0; i < S.Draft.Length; i++)
         {
             Cell choice = S.Draft[i];
@@ -163,12 +177,17 @@ public partial class Machine
             Text(x + 20, 265, $"[{i + 1}]   {choice.Trait.ToString().ToUpperInvariant()}", 22, Ink, 241, mono);
             Mid(x + 264, 257, 77, choice.Value.ToString(), 32, Ink, bold);
             Wrap(x + 17, 317, 326, choice.Trait.Describe(), 17, Milk);
-            Text(x + 17, 377, $"{Deck.Links(S.Cells, choice)} compatible cells", 18, Sky, 321);
+            Text(x + 17, 358, Partners(Deck.Links(S.Cells, choice)), 17, Sky, 321);
+            Text(x + 17, 382, CellFit(choice), 16, Amber, 323);
             Register(card, Cmd.Offer, i);
         }
         Text(234, 445, $"YOUR DECK    /    {S.Cells.Count} CELLS", 19, Milk, 338, mono);
-        Text(620, 445, "Blue outlines show link partners. Orange marks the cell to replace.", 18, Sky, 741);
         var pick = S.Draft[draftIndex];
+        var old = S.Cells[deckIndex];
+        var tuned = Deck.Splice(old, pick.Trait);
+        bool checkingSplice = splice && Over(new(1000, 621, 362, 140));
+        Text(560, 445, checkingSplice ? "Blue outlines match the splice result. Orange marks your target." :
+            "Blue outlines match the draft. Orange marks your target.", 18, Sky, 804);
         for (int i = 0; i < S.Cells.Count; i++)
         {
             var c = S.Cells[i];
@@ -177,18 +196,26 @@ public partial class Machine
             Bevel(box, Over(box) ? Milk : Tint(c.Trait));
             Mid(x + 3, y + 2, 75, c.Value.ToString(), 25, Ink, mono);
             Mid(x + 3, y + 31, 75, c.Trait.ToString(), 15, Ink);
-            if (i == deckIndex || pick.LinksWith(c)) Rim(box.Grow(4), i == deckIndex ? Orange : Sky, 3);
+            if (i == deckIndex || (checkingSplice ? tuned : pick).LinksWith(c)) Rim(box.Grow(4), i == deckIndex ? Orange : Sky, 3);
             Register(box, Cmd.Deck, i, c.Trait.Describe());
         }
-        var old = S.Cells[deckIndex];
         int keep = Deck.Links(S.Cells, pick, deckIndex);
-        Text(236, 650, S.Cells.Count >= Shop.MaxDeck ? "Deck full" : $"Add   /   {S.Cells.Count + 1} cells", 19, Pale, 290);
         bool losesInverse = old.Trait == Trait.Inverse && pick.Trait != Trait.Inverse && S.Cells.Count(c => c.Trait == Trait.Inverse) == 1;
-        string change = losesInverse ? "Last Inverse. Mirror loses its target." : $"Swap out {old.Trait} {old.Value}";
-        Text(647, 650, $"{change}   /   {keep} link partners left for {pick.Trait} {pick.Value}", 19, losesInverse ? Amber : Pale, 705);
+        Text(236, 630, S.Cells.Count >= Shop.MaxDeck ? "Deck full" : $"{S.Cells.Count + 1} cells    /    {S.Cells.Count + 1 - Run.HandSize} reserve", 18, Pale, 353);
+        Text(236, 655, $"{pick.Trait} {pick.Value}    /    {Partners(Deck.Links(S.Cells, pick))}", 18, Sky, 353);
+        Text(618, 630, $"{old.Trait} {old.Value}   →   {pick.Trait} {pick.Value}", 18, Milk, 350);
+        Text(618, 655, $"{Partners(keep)} after swap", 18, Sky, 350);
         Button(236, 691, 360, 64, $"ADD   ${price}", Cmd.Add, color: Ivory, size: 23, enabled: S.Cash >= price && S.Cells.Count < Shop.MaxDeck);
-        Button(645, 691, 717, 64, $"REPLACE {old.Trait.ToString().ToUpperInvariant()} {old.Value}   →   {pick.Trait.ToString().ToUpperInvariant()} {pick.Value}     ${price}",
-            Cmd.Replace, color: Orange, size: 23, enabled: S.Cash >= price && old != pick);
+        Button(618, 691, 360, 64, $"REPLACE   ${price}", Cmd.Replace, color: Ivory, size: 23, enabled: S.Cash >= price && old != pick);
+        if (splice)
+        {
+            bool valid = old.Trait != pick.Trait;
+            Text(1000, 630, valid ? $"{old.Trait} {old.Value}   →   {tuned.Trait} {tuned.Value}" : "Already this trait", 18, Milk, 360);
+            Text(1000, 655, valid ? $"{Partners(Deck.Links(S.Cells, tuned, deckIndex))} after splice" : "Select a different target", 18, Sky, 360);
+            Button(1000, 691, 360, 64, "SPLICE   FREE", Cmd.Splice, valid ? "Change this cell’s trait. Its magnitude drops by two, down to one." : "Choose a cell with a different trait.", color: Lime, size: 23, enabled: valid);
+        }
+        else Wrap(1000, 637, 357, "Free splices after Intake, Brownout and Ratchet.", 19, Pale);
+        if (losesInverse) Text(618, 763, "Swapping traits removes your last Inverse. Mirror loses its target.", 16, Amber, 744);
     }
 
     void Summary()
