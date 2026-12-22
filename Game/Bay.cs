@@ -90,7 +90,7 @@ public partial class Machine
         {
             float y = Center(lane).Y;
             var tint = TrackColor(lane);
-            bool active = paths.Contains((lane - 2, lane));
+            bool active = paths.Any(p => p.From == lane - 2);
             Rect2 inlet = new(40, y - 56, 66, 115);
             Bevel(inlet, Rack.Track == lane ? tint : Case);
             Mid(43, y - 49, 61, "IN", 15, Rack.Track == lane ? Ink : Pale, mono);
@@ -140,7 +140,7 @@ public partial class Machine
                 string memory = chip.Kind is Part.Delay or Part.Vault ? $" Stored {chip.Memory}." : "";
                 Register(box, Cmd.Slot, s, $"{PartTip(chip.Kind)} {chip.Hits} hits this round.{memory}" +
                     (dry ? " Low energy. At least one arrival will pass unchanged." : ""));
-                Faceplate(c.X, c.Y, chip, s, on, dry);
+                Faceplate(c.X, c.Y, chip, s, on, dry, r);
                 Rect2 jack = new(c.X + 39, c.Y - 26, 42, 53);
                 Register(new(c.X + 21, c.Y + 28, 39, 26), Cmd.Jack, s, "Click to switch the output track.");
                 Register(jack, Cmd.Jack, s, chip.Kind == Part.Fork ? "Straight sends full value. The other track gets half, rounded toward zero. ±1 stays ±1." :
@@ -167,6 +167,9 @@ public partial class Machine
                 _ => "Switch single ↔ linked, or finish on one output with 5E for full power next shot."
             } :
             held != -1 ? PartTip(Rack.At(held)!.Kind) :
+            r?.Events.Any(e => e.Kind == ActionKind.Burn) == true ? "Fuse burns for ×6. Feed it Live for ×2 and keep it." :
+            r?.Events.Any(e => e.Kind == ActionKind.Hit && e.Part == Part.Fuse) == true ? "Live discharges at Fuse for ×2. Fuse stays in the machine." :
+            r?.Events.Any(e => e.Kind == ActionKind.Merge) == true ? "Bus joins arrivals. A single output restores Focus." :
             S.Index == 0 && !Rack.Board.Any(c => c?.Kind == Part.Fork)
             ? "After Gain, try Dynamo for Focus or Fork to score on both tracks." : "Flows left to right. Empty sockets pass signals through.";
         Text(40, 534, hint, 18, load == TestLoad.Normal ? Milk : Amber, 635);
@@ -175,7 +178,7 @@ public partial class Machine
         Register(new(717, 529, 447, 34), Cmd.Info, tip: "Meet this condition on any one shot, then clear this round for $2 extra. " + (S.Index switch { 0 => "44 includes Focus. Try a Plain 8 with Bias, Gain and Dynamo.", 5 => "The single pulse needs 200 before Focus or other bonuses.", 8 => "The last order is a final feat. Cash is shown in the run summary.", _ => "" }));
     }
 
-    void Faceplate(float x, float y, Chip chip, int s, bool on, bool dry)
+    void Faceplate(float x, float y, Chip chip, int s, bool on, bool dry, Result? forecast)
     {
         var spec = Catalog.Parts[chip.Kind];
         Color tint = Face(chip.Kind);
@@ -192,6 +195,10 @@ public partial class Machine
         {
             Part.Bias when S.Plans.Contains(Plan.Legacy) => "+" + Catalog.BiasValue(S.Plans.Count),
             Part.Dice => PartMark(chip),
+            Part.Fuse when forecast?.Events.Any(e => e.Slot == s && e.Kind == ActionKind.Burn) == true => "BURN",
+            Part.Fuse when forecast?.Events.Any(e => e.Slot == s && e.Kind == ActionKind.Hit) == true => "×2",
+            Part.Tap when forecast?.Events.FirstOrDefault(e => e.Slot == s && e.Kind == ActionKind.Hit) is { LiveBonus: > 0 } hit => "+" + hit.LiveBonus,
+            Part.Bus when forecast?.Events.Any(e => e.Slot == s && e.Kind == ActionKind.Merge) == true => "JOIN",
             Part.Coil => "+" + (chip.Hits + 1) * 3,
             Part.Delay or Part.Vault when chip.Hits > 0 => Num(chip.Memory),
             _ => spec.Mark

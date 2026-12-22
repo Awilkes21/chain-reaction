@@ -1,16 +1,17 @@
 namespace Circuit;
 
-public enum ActionKind { Input, Link, Travel, Hit, Merge, Bypass, Copy, Burn, Blueprint, Limit, Output, Focus, Bonus, Core, Boss }
+public enum HeldCell { None, Lead, Partner }
+public enum ActionKind { Keep, Input, Link, Travel, Hit, Merge, Bypass, Copy, Burn, Blueprint, Limit, Output, Focus, Bonus, Core, Boss }
 public readonly record struct PulseEvent(ActionKind Kind, int Slot, long Before, long After, int Energy,
     int From = -1, Part? Part = null, Plan? Plan = null, long Points = 0, int Generation = 0, Cell? Cell = null,
-    Core Module = Core.None, TestLoad Boss = TestLoad.Normal);
+    Core Module = Core.None, TestLoad Boss = TestLoad.Normal, int LiveBonus = 0);
 
 public sealed record Shot(Chip?[] Board, Cell Cell, int Track = 0, int Energy = 7,
     uint Seed = 0, Plan[]? Plans = null, TestLoad Load = TestLoad.Normal, Cell? Partner = null,
     Core Cores = Core.None, int DeckSize = 10, int? HotSlot = null, bool BypassLimiter = false);
 
 public sealed record Result(Chip?[] Board, List<PulseEvent> Events, long Score, int Energy,
-    int Cash, int Hits, int Outputs, int Bypasses, bool Limited);
+    int Cash, int Hits, int Outputs, int Bypasses, bool Limited, HeldCell Kept = HeldCell.None);
 
 public static class Engine
 {
@@ -49,6 +50,8 @@ public static class Engine
         bool limited = false, tripped = false, aftershock = false, echoed = false;
         long score = 0;
         bool flyback = Installed(Core.Flyback);
+        bool returned = false;
+        bool Hot(int slot) => shot.Load == TestLoad.Friction && slot == shot.HotSlot;
 
         void MarkLimit(int slot, long before, long after)
         {
@@ -103,6 +106,19 @@ public static class Engine
         for (int col = 0; col <= Columns; col++)
         {
             List<Arrival>[] next = [[], []];
+            // A powered Bus can pull the other lane through an empty socket.
+            // Keep the Bus lane first so it determines the merged signal's traits.
+            if (col < Columns && queue[0].Count > 0 && queue[1].Count > 0 && hits < MaxHits)
+            {
+                int lane = rack[2 * col]?.Kind == Part.Bus ? 0 : 1;
+                int bus = 2 * col + lane;
+                if (rack[bus]?.Kind == Part.Bus && rack[bus ^ 1] == null &&
+                    (flyback || energy >= Catalog.Parts[Part.Bus].Cost + (Hot(bus) ? 2 : 0)))
+                {
+                    queue[lane].AddRange(queue[1 - lane]);
+                    queue[1 - lane].Clear();
+                }
+            }
             for (int lane = 0; lane <= 1; lane++)
             {
                 int slot = col * 2 + lane, local = 0;
@@ -148,7 +164,7 @@ public static class Engine
                         var spec = Catalog.Parts[chip.Kind];
                         bool retrofit = Has(Plan.Legacy);
                         int price = Catalog.Cost(chip.Kind, retrofit) + (local > 0 && shot.Load == TestLoad.Friction ? 1 : 0);
-                        if (shot.Load == TestLoad.Friction && slot == shot.HotSlot && i == 0)
+                        if (Hot(slot) && i == 0)
                         {
                             Boss(slot, price, price + 2);
                             price += 2;
@@ -207,6 +223,7 @@ public static class Engine
                                 if (Has(Plan.Return) && s.Generation > 0 && price > 0 && pass == 0)
                                 {
                                     energy = Math.Min(MaxEnergy, energy + 1);
+                                    returned = true;
                                     Print(Plan.Return, slot, energy - 1, energy);
                                 }
                                 if (Installed(Core.Crossover) && chip.Cross && pass == 0 && s.Generation == 0)
@@ -223,10 +240,10 @@ public static class Engine
                                 {
                                     Value = Bound(v, slot),
                                     Trait = fx.Convert ?? s.Trait,
-                                    SecondTrait = fx.Convert == null ? s.SecondTrait : null
+                                    SecondTrait = fx.Convert == null ? s.SecondTrait : fx.Second
                                 };
                                 log.Add(new(ActionKind.Hit, slot, before, s.Value, energy,
-                                    Part: chip.Kind, Generation: s.Generation));
+                                    Part: chip.Kind, Generation: s.Generation, LiveBonus: s.LiveBonus));
                                 if (fx.Burn)
                                 {
                                     log.Add(new(ActionKind.Burn, slot, s.Value, s.Value, energy, Part: chip.Kind));
@@ -285,6 +302,16 @@ public static class Engine
         if (Has(Plan.Chorus) && tracks == 3) Bonus(Plan.Chorus, 10 * positive);
         if (Has(Plan.Ground) && energy == 0) Bonus(Plan.Ground, score / 2);
         if (Has(Plan.Dividend) && energy >= 3) { cash += 2; Print(Plan.Dividend, Slots + 2, 2, 2); }
-        return new(rack, log, score, energy, cash, hits, outputs, bypass, limited);
+        var kept = HeldCell.None;
+        if (returned && shot.Partner != null) kept = HeldCell.Partner;
+        if (Has(Plan.Flywheel) && shot.Partner == null && Math.Abs((long)cell.Value) is >= 1 and <= 5 && energy >= 3)
+            kept = HeldCell.Lead;
+        if (kept != HeldCell.None)
+        {
+            var held = kept == HeldCell.Lead ? cell : shot.Partner!.Value;
+            log.Add(new(ActionKind.Keep, Slots + 2, held.Value, held.Value, energy,
+                Plan: kept == HeldCell.Lead ? Plan.Flywheel : Plan.Return, Cell: held));
+        }
+        return new(rack, log, score, energy, cash, hits, outputs, bypass, limited, kept);
     }
 }

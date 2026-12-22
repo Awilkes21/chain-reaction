@@ -235,6 +235,8 @@ public partial class Machine
                 string slots = string.Join(" ", others);
                 if (slots != "") link = "↔ " + slots;
             }
+            var reuse = playingBack ? last : trial ?? preview;
+            if (!playingBack && game.Playing && reuse != null && S.Used < Run.Shots - 1 && S.Points + reuse.Score < game.Round.Quota && ((reuse.Kept == HeldCell.Partner && partner == i) || (reuse.Kept == HeldCell.Lead && i == lead))) link = "KEEP";
             if (link != "")
             {
                 Box(x + 39, y + 89, 82, 24, chosen ? edge : matches ? Sky : Steel);
@@ -248,6 +250,7 @@ public partial class Machine
                 var check = game.Preview(i);
                 tip += $" Forecast +{Num(check.Score)} with {check.Energy} energy left.";
             }
+            if (link == "KEEP") tip += " This input stays in hand for the next shot.";
             if (matches && Over(shell.Grow(6)))
                 tip += $" Link with #{lead + 1} for +{Num(game.Preview(lead, partner: i).Score)}. " +
                     (coupled ? "Coupler links for free and refills both if able." : $"Link costs {new Feed(cards[lead], cell).LinkCost}E. Spend both, draw one.");

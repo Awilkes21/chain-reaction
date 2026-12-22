@@ -42,7 +42,7 @@ public readonly record struct Contact(Signal Signal, Chip Chip, int Energy, int 
 }
 
 public readonly record struct Effect(long Value, int Supply = 0, long Memory = 0,
-    bool Split = false, bool Burn = false, Trait? Convert = null);
+    bool Split = false, bool Burn = false, Trait? Convert = null, Trait? Second = null);
 
 public sealed record Spec(string Name, string Mark, int Cost, int Price, string Detail,
     Func<Contact, Effect> Fire, bool Joins = false);
@@ -56,7 +56,7 @@ public static class Catalog
         [Part.Gain] = new("Gain", "×2", 2, 5, "Double the signal.", c => new(c.V * 2)),
         [Part.Fork] = new("Fork", "½", 2, 5, "Keep the original. Send half to the other track. ±1 stays ±1.",
             c => new(c.V, Split: true)),
-        [Part.Bus] = new("Bus", "SUM", 1, 4, "Sum all arrivals here into one. Add 6 per extra arrival.",
+        [Part.Bus] = new("Bus", "SUM", 1, 4, "Merge for +6 per extra. Pull both tracks if opposite socket is empty.",
             c => new(c.V), Joins: true),
         [Part.Dynamo] = new("Dynamo", "+3E", 0, 4, "Generate 3 energy. Subtract 2 from the signal.",
             c => new(c.V - 2, Supply: 3)),
@@ -74,21 +74,21 @@ public static class Catalog
             c => new(c.V * JitterMultiplier(c.Roll))),
         [Part.Turbine] = new("Turbine", "RPM", 2, 5, "Multiply by 1 plus one per 3 energy left after payment. Max ×4.",
             c => new(c.V * (1 + Math.Min(3, c.Energy / 3)))),
-        [Part.Fuse] = new("Fuse", "×6", 0, 2, "Multiply once by 6 and burn out permanently. Leaves a straight wire.",
-            c => new(c.V * 6, Burn: true)),
+        [Part.Fuse] = new("Fuse", "×6", 0, 2, "Burn for ×6. Live instead gives ×2, turns Plain and saves the Fuse.",
+            c => c.Signal.LiveBonus > 0 ? new(c.V * 2, Convert: Trait.Plain) : new(c.V * 6, Burn: true)),
         [Part.Relay] = new("Relay", "COPY", 1, 4, "Triple any copy. Original signals gain 2.",
             c => new(c.Signal.Generation > 0 ? c.V * 3 : c.V + 2)),
         [Part.Lens] = new("Lens", "<10", 1, 4, "Triple values from 1 to 9. Otherwise add 1.",
             c => new(c.V is >= 1 and <= 9 ? c.V * 3 : c.V + 1)),
-        [Part.Tap] = new("Tap", "LIVE", 0, 4, "Make this signal Live. Each later paid part adds 2 after its effect.",
-            c => new(c.V, Convert: Trait.Live))
+        [Part.Tap] = new("Tap", "LIVE", 0, 4, "Make Live (+2 per paid hit). On 1–5 or Live, double it to +4.",
+            c => new(c.V, Convert: Trait.Live, Second: c.V is >= 1 and <= 5 || c.Signal.LiveBonus > 0 ? Trait.Live : null))
     };
 
     public static readonly IReadOnlyDictionary<Plan, Print> Prints = new Dictionary<Plan, Print>
     {
         [Plan.Chorus] = new("Chorus", "If both tracks score, add 10 per positive output pulse."),
         [Plan.Echo] = new("Echo", "Free second hit on the first working part of every shot. Excludes fuses."),
-        [Plan.Flywheel] = new("Flywheel", "Carry up to 4 spare energy into the next shot this round."),
+        [Plan.Flywheel] = new("Flywheel", "Carry up to 4E. At 3E left, keep a single ±1–5 in hand this round."),
         [Plan.Tripwire] = new("Tripwire", "Copy the first signal to reach 36 at a working part onto the other track."),
         [Plan.Ground] = new("Ground", "End a shot on exactly zero energy to gain half its output score again."),
         [Plan.Polarity] = new("Polarity", "Negative outputs score double their magnitude."),
@@ -96,7 +96,7 @@ public static class Catalog
         [Plan.Salvage] = new("Salvage", "Earn $3 per fuse burned and restore 4 energy immediately."),
         [Plan.Ramp] = new("Ramp", "Add 1 per previous hit this shot to every working part's result."),
         [Plan.Legacy] = new("Retrofit", "Bias adds 2 more per owned blueprint. Gain costs 1 less."),
-        [Plan.Return] = new("Return path", "Recover 1 energy after each paid hit on a copy."),
+        [Plan.Return] = new("Return path", "Paid copy hits refund 1E and keep a link partner this round."),
         [Plan.Dividend] = new("Dividend", "Earn $2 after a shot with 3 or more energy left.")
     };
 
@@ -117,7 +117,7 @@ public static class Catalog
         Trait.Twin => "Also send a copy down the opposite track.",
         Trait.Inverse => "Starts negative. Negative outputs normally score zero.",
         Trait.Gold => "Earn $2 when fired.",
-        Trait.Live => "Add 2 after each hit that costs energy.",
+        Trait.Live => "Add 2 per paid hit. Saves a Fuse at ×2.",
         _ => "A standard signal."
     };
 

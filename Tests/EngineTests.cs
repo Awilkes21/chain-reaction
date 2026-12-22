@@ -142,7 +142,7 @@ public class EngineTests
         b[3] = new(Tap, true);
         var r = Engine.Run(new(b, new(5), Energy: 6, Load: TestLoad.Friction));
         Assert.Equal(1, r.Bypasses);
-        Assert.Equal(12 + 2, r.Score);
+        Assert.Equal(14 + 2, r.Score); // Tap adds four to the powered Gain on this small signal.
         Assert.Equal(2, r.Energy);
     }
 

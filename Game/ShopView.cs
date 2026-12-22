@@ -5,7 +5,7 @@ namespace Works;
 
 public partial class Machine
 {
-    static string Partners(int count) => count==1 ? "1 partner" : $"{count} partners";
+    static string Partners(int count) => count == 1 ? "1 partner" : $"{count} partners";
 
     void Storefront()
     {

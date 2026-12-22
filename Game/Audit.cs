@@ -275,7 +275,25 @@ public partial class Machine
             await Snap("jitter");
             Act(Cmd.Undo);
             if (mark != PartMark(S.Rack.Bench[0]!)) throw new Exception("Jitter rerolled on undo");
-            GD.Print($"Audit passed. {win} Grid, Reclaimer and both endings verified. Links, draft and splice verified on seed {linkSeed}, Jitter on {S.Seed}.");
+            uint jitterSeed = S.Seed;
+            // Isolated layout fixture for the new faces and retained-cell preview.
+            game = new Run(9);
+            last = null;
+            S.Hand[0] = new(4, Trait.Twin);
+            S.Hand[1] = new(4, Trait.Charged);
+            S.Plans.Add(Plan.Return);
+            S.Rack.Board[0] = new(Part.Tap);
+            S.Rack.Board[1] = new(Part.Bias);
+            S.Rack.Board[2] = new(Part.Fuse);
+            S.Rack.Board[4] = new(Part.Bus);
+            ResetHand();
+            Act(Cmd.Pick, 0);
+            Act(Cmd.Link, 1);
+            if (preview?.Kept != HeldCell.Partner || preview.Board[2] == null || preview.Outputs != 1) throw new Exception("Protected Fuse or Bus");
+            await Snap("junction");
+            KeyPress(Key.Space);
+            if (!S.Hand.Contains(new Cell(4, Trait.Charged)) || S.Pile.Count != 4) throw new Exception("Return path");
+            GD.Print($"Audit passed. {win} Grid, Reclaimer and both endings verified. Links, draft and splice verified on seed {linkSeed}, Jitter on {jitterSeed}.");
             await ToSignal(GetTree().CreateTimer(1.1), SceneTreeTimer.SignalName.Timeout);
             GetTree().Quit();
         }

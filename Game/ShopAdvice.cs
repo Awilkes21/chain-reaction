@@ -34,12 +34,13 @@ public partial class Machine
         {
             var tip = p switch
             {
-                Part.Bus => "Route two arrivals to the same socket in the same column. The Bus adds six per extra arrival and can restore Focus.",
+                Part.Bus => "Leave the opposite socket empty to pull the other lane in. Try Twin or Fork. One output restores Focus.",
                 Part.Relay => "Try this on the new branch after a Fork, Twin or Crossover.",
                 Part.Dice => "The number on the part shows this shot's roll, even on the bench. Moving it keeps that roll.",
                 Part.Fork => "The straight path keeps full value. The new branch rounds half toward zero, keeping ±1 intact.",
                 Part.Dynamo => "After Gain this can restore the five energy needed for full Focus.",
-                Part.Fuse => "One activation consumes this part. Save it on the bench until needed.",
+                Part.Fuse => "Live discharges to Plain for ×2 and leaves the Fuse intact. Other signals burn it for ×6. A burn triggers Salvage.",
+                Part.Tap => "Try a low cell or a Live signal for +4 per later paid hit. Live also protects Fuse.",
                 Part.Rectifier => $"{CoreFit(Core.Mirror)}. Lead a pair with the negative cell to keep its sign.",
                 _ => "Fit this part from the bench next round."
             };
@@ -67,7 +68,7 @@ public partial class Machine
             cash != 0 ? $"Last shot  {cash:+$0;-$0}" :
             replay.Energy != last.Energy ? $"Last shot  {replay.Energy - last.Energy:+0;-0}E" :
             "Last shot unchanged";
-        if (plan == Plan.Flywheel) { info = $"Carry potential  {Math.Min(4, last.Energy)}E"; detail += " Carry works only within a round."; }
+        if (plan == Plan.Flywheel) { info = $"Carry potential  {Math.Min(4, last.Energy)}E"; detail += " Single cells of magnitude 1–5 also stay in hand at 3E or more. Both effects end at the next deal."; }
         if (support != "") detail = support + ". " + detail;
         return (support != "" ? support : info, detail);
     }
@@ -78,6 +79,8 @@ public partial class Machine
         return cell.Trait switch
         {
             Trait.Charged when Has(Part.Turbine) => "Turbine can use the extra 3E.",
+            Trait.Live when Has(Part.Fuse) => "Protect Fuse at ×2.",
+            Trait.Live when Has(Part.Tap) => "Tap gives +4 per paid hit.",
             Trait.Live when Has(Part.Gain) => "Add Live hits before Gain.",
             Trait.Inverse when Has(Part.Rectifier) => "Lead negative into Rectifier.",
             Trait.Inverse when (game.Cores & Core.Mirror) != 0 => "Mirror adds a positive copy.",

@@ -95,6 +95,8 @@ public partial class Machine
         string note = r?.Limited == true ? "Safety limit reached. Inspect the log." :
             r?.Bypasses > 0 ? "Dry parts pass through unchanged." :
             peek ? "Round complete." : playingBack ? "Running left to right" :
+            r != null && S.Used < Run.Shots - 1 && S.Points + r.Score < game.Round.Quota && r.Kept == HeldCell.Lead ? "Flywheel keeps this cell. No draw." :
+            r != null && S.Used < Run.Shots - 1 && S.Points + r.Score < game.Round.Quota && r.Kept == HeldCell.Partner ? "Return path keeps the partner." :
             partner != null && (game.Cores & Core.Coupler) != 0 ? "Coupler   /   Free link, refill both if able" :
             partner is int otherIndex ? (new Feed(S.Hand[selected], S.Hand[otherIndex]).LinkCost > 0 ?
                 "Mixed link   −3E   /   Spend two, draw one" : "Free link   /   Spend two, draw one") :

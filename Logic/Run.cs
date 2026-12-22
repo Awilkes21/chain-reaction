@@ -304,14 +304,14 @@ public sealed partial class Run
         if (partner is int j)
         {
             S.Linked++;
-            if ((Cores & Core.Coupler) != 0 && S.Pile.Count >= 2) Replace(j);
-            else
+            if (r.Kept != HeldCell.Partner && (Cores & Core.Coupler) != 0 && S.Pile.Count >= 2) Replace(j);
+            else if (r.Kept != HeldCell.Partner)
             {
                 S.Hand.RemoveAt(j);
                 if (j < i) i--;
             }
         }
-        Replace(i);
+        if (r.Kept != HeldCell.Lead) Replace(i);
         if (S.Points >= Round.Quota)
         {
             S.LastReward = Reward.Total;

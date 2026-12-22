@@ -53,7 +53,7 @@ public partial class Machine
             "Reach the displayed output in up to three shots. Clear nine rounds to win. Each unused shot pays $1 extra. The blue order pays $2 if you meet it on any one shot and clear.",
             "Right-click to link equal numbers (±) or the same special trait. Add magnitudes, keep the first sign and both effects. Mixed traits cost 3E. Space fires. Next shows the draw. R redraws once per round.",
             "Drag or click a part, then hover to preview. With Plain 8, put Dynamo after Gain for 44 with Focus or Fork for 24 + 12. Both earn the order. Right-click to bench. Esc cancels. Z undoes edits.",
-            "Signals move right through gaps. Click A or B to choose the input. Click a part’s OUT jack to cross tracks. Fork keeps the original and sends half across. Try Relay on that branch. Bus combines arrivals.",
+            "Signals move right through gaps. Click A or B to choose the input. Click a part’s OUT jack to cross tracks. Fork keeps the original and sends half across. Try Relay on that branch. Leave the socket opposite Bus empty to merge both tracks.",
             "Energy refills each shot. Each column runs A before B. A dry part passes through unchanged. Memories last one round. One output gets +50% Focus, or +100% at 5E left. P previews steps. L shows the last shot.",
             "G opens the grid. Cores last all run. After Intake and bosses, draft a cell for the next hand or splice a trait for free. Splicing lowers its number by two. Reclaimers offer two cuts or boosts."
         ];
@@ -102,7 +102,7 @@ public partial class Machine
         {
             float y = 231 + i * 39;
             if (i % 2 == 0) Box(219, y - 6, 1160, 36, Case.Darkened(.38f));
-            string source = e.Cell is Cell cell ? $"{cell.Trait} {cell.Value}" : e.Plan is Plan plan ? Catalog.Prints[plan].Name :
+            string source = e.Kind == ActionKind.Keep && e.Plan is Plan keep ? Catalog.Prints[keep].Name : e.Cell is Cell cell ? $"{cell.Trait} {cell.Value}" : e.Plan is Plan plan ? Catalog.Prints[plan].Name :
                 e.Kind == ActionKind.Core ? e.Module.Title() :
                 e.Kind == ActionKind.Boss ? e.Boss.Title() :
                 e.Part is Part p ? Catalog.Parts[p].Name : e.Kind == ActionKind.Travel ? SlotName(e.From) : "";
@@ -113,7 +113,7 @@ public partial class Machine
                 ActionKind.Travel => Pale,
                 ActionKind.Core => Violet,
                 ActionKind.Boss => Amber,
-                ActionKind.Copy or ActionKind.Blueprint => Sky,
+                ActionKind.Copy or ActionKind.Blueprint or ActionKind.Keep => Sky,
                 ActionKind.Output or ActionKind.Focus or ActionKind.Bonus => Lime,
                 ActionKind.Bypass or ActionKind.Limit or ActionKind.Burn => Red,
                 _ => Milk
