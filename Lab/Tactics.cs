@@ -19,10 +19,11 @@ internal static class Tactics
         }
     }
 
-    public static Decision Choose(Run game, Skill skill, bool scoreOnly = false)
+    public static Decision Choose(Run game, Skill skill, bool scoreOnly = false, ExpertTrial trial = ExpertTrial.Full)
     {
         var s = game.S;
-        var feeds = Inputs(s.Hand).ToArray();
+        var feeds = Inputs(s.Hand).Where(p => trial != ExpertTrial.Singles || p.Partner == null).ToArray();
+        bool rewire = trial != ExpertTrial.LockWiring || s.Used == 0;
         var leaders = new Decision?[feeds.Length];
         var random = new Circuit.Dice((uint)(7 + s.Fired * 937 + s.Index * 131 + (s.Vent ? 123 : 0)));
         long need = game.Round.Quota - s.Points;
@@ -75,13 +76,13 @@ internal static class Tactics
         All(s.Rack with { Track = 1 - s.Rack.Track });
         // Try compact chains in addition to local search. These are assembled
         // from inventory, including any hit counts, stored values and die IDs.
-        if (skill != Skill.Builder)
+        if (rewire && skill != Skill.Builder && trial != ExpertTrial.NoTemplates)
         {
             foreach (var order in Templates(game)) All(order);
         }
         var slots = Enumerable.Range(0, 20).Where(i => s.Rack.At(i) != null).ToArray();
         int iterations = skill switch { Skill.Builder => 28, Skill.Planner => 100, _ => 370 };
-        if (slots.Length != 0)
+        if (rewire && slots.Length != 0)
         {
             for (int pass = 0; pass < iterations; pass++)
             {
@@ -113,14 +114,14 @@ internal static class Tactics
         // Compare actual two-shot output for promising, distinct lines. The
         // continuation uses only the visible reserve card and a fixed sample
         // of possible future Jitter rolls. Always replan once a shot resolves.
-        if (!scoreOnly && skill != Skill.Builder && s.Used + 1 < Run.Shots && best!.Shot.Score < need)
+        if (!scoreOnly && trial != ExpertTrial.NoForecast && skill != Skill.Builder && s.Used + 1 < Run.Shots && best!.Shot.Score < need)
         {
             var options = leaders.OfType<Decision>().OrderByDescending(x => x.Merit)
                 .Take(skill == Skill.Expert ? 5 : 2).Prepend(immediate!).Distinct().ToArray();
             long high = long.MinValue;
             foreach (var option in options)
             {
-                long next = Continuation(game, option, skill, ref probes);
+                long next = Continuation(game, option, skill, trial, ref probes);
                 long combined = option.Shot.Score + next;
                 long value = Math.Min(need, combined) * 1000 + Math.Min(need, option.Shot.Score) * 60
                     + Math.Min(3 * need, combined) * 4 + option.Shot.Cash * need * 7;
@@ -244,7 +245,7 @@ internal static class Tactics
         }
     }
 
-    static long Continuation(Run g, Decision action, Skill skill, ref int probes)
+    static long Continuation(Run g, Decision action, Skill skill, ExpertTrial trial, ref int probes)
     {
         var s = g.S;
         var result = action.Shot;
@@ -260,7 +261,7 @@ internal static class Tactics
         var rack = action.Rack with { Board = result.Board };
         var alternatives = new List<Layout> { rack };
         int loaded = Array.FindIndex(rack.Board, c => c is { Kind: Vault or Delay, Memory: > 0 });
-        if (loaded >= 0) alternatives.Add(Insert(rack, loaded, rack.Track));
+        if (loaded >= 0 && trial != ExpertTrial.LockWiring) alternatives.Add(Insert(rack, loaded, rack.Track));
         int? hot = g.Round.Load == TestLoad.Friction ?
             result.Events.Where(e => e.Kind == ActionKind.Hit).Select(e => (int?)e.Slot).FirstOrDefault() : null;
         int energy = s.Capacity + (s.Plans.Contains(Plan.Flywheel) ? Math.Min(4, result.Energy) : 0)
@@ -268,7 +269,7 @@ internal static class Tactics
         var plans = s.Plans.ToArray();
         var cores = g.Cores;
         var load = g.Round.Load;
-        var nextInputs = Inputs(hand).ToArray();
+        var nextInputs = Inputs(hand).Where(p => trial != ExpertTrial.Singles || p.Partner == null).ToArray();
         int samples = skill == Skill.Expert && rack.Board.Any(c => c?.Kind == Part.Dice) ? 3 : 1;
         long total = 0;
         for (uint sample = 0; sample < samples; sample++)

@@ -88,10 +88,17 @@ internal static class Supply
         };
     }
 
-    public static void Visit(Run g, Skill level, Study study, Action<string>? log)
+    public static void Visit(Run g, Skill level, Study study, Action<string>? log, ExpertTrial trial = ExpertTrial.Full)
     {
         var s = g.S;
         study.Stock(g);
+        bool Allowed(Offer offer) => trial switch
+        {
+            ExpertTrial.SkipVault => offer.Part != Vault,
+            ExpertTrial.SkipStorage => offer.Part is not (Vault or Delay),
+            ExpertTrial.SkipFuse => offer.Part != Fuse,
+            _ => true
+        };
         bool SupportsInverse() => Has(s, Rectifier) || s.Plans.Contains(Plan.Polarity) || (g.Cores & Core.Mirror) != 0;
         bool WantsCopy() => Has(s, Relay) || s.Plans.Contains(Plan.Aftershock);
         bool WantsEnergy() => Has(s, Turbine);
@@ -149,7 +156,7 @@ internal static class Supply
         // Bounded shopping. Re-score after every purchase and every reroll.
         for (int step = 0; step < 7; step++)
         {
-            int offer = Enumerable.Range(0, 5).Where(i => s.Stock[i] is Offer o && g.Price(o) <= s.Cash && Rank(g, o) > 0)
+            int offer = Enumerable.Range(0, 5).Where(i => s.Stock[i] is Offer o && Allowed(o) && g.Price(o) <= s.Cash && Rank(g, o) > 0)
                 .OrderByDescending(i => Rank(g, s.Stock[i]!) + (g.Price(s.Stock[i]!) == 0 ? 100 : 0))
                 .FirstOrDefault(-1);
             var item = offer >= 0 ? s.Stock[offer] : null;

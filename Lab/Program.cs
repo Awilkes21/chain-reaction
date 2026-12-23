@@ -3,17 +3,24 @@ using Circuit;
 using System.Diagnostics;
 using static Circuit.Part;
 
-if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes" or "forks" or "openings" or "exposure" or "pressure" or "study"))
+if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes" or "forks" or "openings" or "exposure" or "pressure" or "isolate" or "study"))
 {
-    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft|lean|risk|paired|wired|bench|noFork|oneFork|stack|builder|planner|expert]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]  |  routes [count] [seed]  |  forks [count] [seed]  |  openings  |  exposure [even count] [seed]  |  pressure [count] [seed] [policies ...]  |  study [count] [seed] [policy ...]  |  trace and study accept a final --standard, --overtime, --redline or --classic (default)");
+    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft|lean|risk|paired|wired|bench|noFork|oneFork|stack|builder|planner|expert]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]  |  routes [count] [seed]  |  forks [count] [seed]  |  openings  |  exposure [even count] [seed]  |  isolate [count] [seed] [--redline]  |  pressure [count] [seed] [policies ...]  |  study [count] [seed] [policy ...]  |  trace and study accept a final --standard, --overtime, --redline or --classic (default)");
     return;
 }
 bool traceMode = args[0] == "trace";
-Difficulty difficulty = Difficulty.Classic;
-if ((traceMode || args[0] == "study") && args[^1] is "--standard" or "--overtime" or "--redline" or "--classic")
+bool isolate = args[0] == "isolate";
+Difficulty difficulty = isolate ? Difficulty.Redline : Difficulty.Classic;
+if ((traceMode || isolate || args[0] == "study") && args[^1] is "--standard" or "--overtime" or "--redline" or "--classic")
 {
     difficulty = Enum.Parse<Difficulty>(args[^1][2..], true);
     args = args[..^1];
+}
+if (isolate && args.Length > 3)
+{
+    Console.Error.WriteLine("Isolate accepts a count, a seed and an optional --classic, --standard, --overtime or --redline.");
+    Environment.ExitCode = 2;
+    return;
 }
 if (traceMode && args.Length > 3)
 {
@@ -33,7 +40,8 @@ if (args.Length > 1 && (traceMode ? !uint.TryParse(args[1], out start) :
     return;
 }
 var clock = Stopwatch.StartNew();
-if (args[0] == "pressure") Pressure.Compare(n, start, args.Length > 3 ? args[3..] : []);
+if (isolate) Isolation.Compare(n, start, difficulty);
+else if (args[0] == "pressure") Pressure.Compare(n, start, args.Length > 3 ? args[3..] : []);
 else if (args[0] == "study")
 {
     string[] policies = args.Length > 3 ? args[3..] : Study.Policies;

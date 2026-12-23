@@ -2,7 +2,7 @@ using Circuit;
 
 internal static class Pilot
 {
-    public static Run Finish(Run g, Skill skill, Study study, Action<Run, Result>? measure = null, bool trace = false)
+    public static Run Finish(Run g, Skill skill, Study study, Action<Run, Result>? measure = null, bool trace = false, ExpertTrial trial = ExpertTrial.Full)
     {
         void Say(string line) { if (trace) Console.WriteLine(line); }
         var s = g.S;
@@ -10,7 +10,7 @@ internal static class Pilot
         {
             if (g.Shopping)
             {
-                Supply.Visit(g, skill, study, trace ? Say : null);
+                Supply.Visit(g, skill, study, trace ? Say : null, trial);
                 var target = Supply.Route(g, skill);
                 study.Leave(g);
                 Say($"Route {target.Name} via {target.Lane + 1}, quota {target.Round.Quota}, bank ${s.Cash}");
@@ -18,7 +18,7 @@ internal static class Pilot
                 continue;
             }
 
-            var choice = Tactics.Choose(g, skill);
+            var choice = Tactics.Choose(g, skill, trial: trial);
             int probes = choice.Probes;
             int drop = Discard(g, choice);
             if (drop >= 0)
@@ -27,7 +27,7 @@ internal static class Pilot
                 if (!g.Discard(drop)) throw new InvalidOperationException(g.Error);
                 study.Redrawn();
                 // Retain the original shot if the new search misses it.
-                var retry = Tactics.Choose(g, skill);
+                var retry = Tactics.Choose(g, skill, trial: trial);
                 probes += retry.Probes;
                 if (retry.Merit >= choice.Merit) choice = retry;
             }

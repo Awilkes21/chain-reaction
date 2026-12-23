@@ -56,7 +56,7 @@ internal static class OpeningCheck
         }
         Place(0, 0);
         var quality = Enum.GetValues<Skill>().ToDictionary(x => x, _ => (best: 0, clears: 0, loss: 0L));
-        int hands = 0, splitWins = 0, otherWins = 0, splitClears = 0, otherClears = 0;
+        int hands = 0, possibleClears = 0, splitWins = 0, otherWins = 0, splitClears = 0, otherClears = 0;
         for (int mask = 0; mask < (1 << deck.Count); mask++)
         {
             if (System.Numerics.BitOperations.PopCount((uint)mask) != Run.HandSize) continue;
@@ -64,6 +64,7 @@ internal static class OpeningCheck
             var legal = Enumerable.Range(0, feeds.Count).Where(i => (feeds[i].Mask & mask) == feeds[i].Mask);
             var other = legal.Max(i => best[i, 0]);
             var split = legal.Max(i => best[i, 1]);
+            if (Math.Max(split, other) >= Run.Rounds[0].Quota) possibleClears++;
             if (split > other) splitWins++;
             if (other > split) otherWins++;
             if (split >= Run.Rounds[0].Quota) splitClears++;
@@ -82,7 +83,7 @@ internal static class OpeningCheck
         }
         output?.WriteLine($"{layouts} layouts, {hands} hands. Fork scores higher {splitWins}, lower {otherWins}, tied {hands - splitWins - otherWins}. One-shot clears with Fork {splitClears}, without {otherClears}.");
         foreach (var (level, q) in quality)
-            output?.WriteLine($"{level} score-only without redraw: optimal {q.best}/{hands}, clears {q.clears}/{splitClears}, mean regret {q.loss / (double)hands:0.00}.");
+            output?.WriteLine($"{level} score-only without redraw: optimal {q.best}/{hands}, clears {q.clears}/{possibleClears}, mean regret {q.loss / (double)hands:0.00}.");
 
         return quality.ToDictionary(k => k.Key, k => new Accuracy(k.Value.best, k.Value.clears, k.Value.loss));
     }

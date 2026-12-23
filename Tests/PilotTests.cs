@@ -140,6 +140,46 @@ public class PilotTests
     }
 
     [Fact]
+    public void ExpertControlMatchesNormalPlayAndRestrictionsActuallyBind()
+    {
+        var sample = Pressure.Play(1, "expert", Difficulty.Redline);
+        foreach (var trial in Enum.GetValues<ExpertTrial>())
+        {
+            var study = new Study("expert");
+            study.Begin();
+            var end = Pilot.Finish(new Run(1, Difficulty.Redline), Skill.Expert, study, (g, r) =>
+            {
+                var inventory = g.S.Rack.Board.Concat(g.S.Rack.Bench).OfType<Chip>().Select(c => c.Kind);
+                if (trial is ExpertTrial.SkipVault or ExpertTrial.SkipStorage) Assert.DoesNotContain(Vault, inventory);
+                if (trial == ExpertTrial.SkipStorage) Assert.DoesNotContain(Delay, inventory);
+                if (trial == ExpertTrial.SkipFuse)
+                {
+                    Assert.DoesNotContain(Fuse, inventory);
+                    Assert.DoesNotContain(r.Events, e => e.Part == Fuse);
+                }
+            }, trial: trial);
+            if (trial == ExpertTrial.Full)
+            {
+                Assert.Equal(sample.Peak, end.S.Best);
+                Assert.Equal(sample.Win, end.S.Phase == Phase.Won);
+            }
+            if (trial == ExpertTrial.Singles) Assert.Equal(0, end.S.Linked);
+            Assert.True(end.S.Phase is Phase.Won or Phase.Lost);
+        }
+    }
+
+    [Fact]
+    public void LockedFollowUpCanSwitchInputsButCannotMoveALoadedPart()
+    {
+        var g = new Run(1);
+        g.S.Rack.Board[10] = new(Vault, Hits: 1, Memory: 80);
+        g.S.Used = 1;
+        var answer = Tactics.Choose(g, Skill.Expert, trial: ExpertTrial.LockWiring);
+        Assert.Equal(g.S.Rack.Board, answer.Rack.Board);
+        Assert.Equal(g.S.Rack.Bench, answer.Rack.Bench);
+    }
+
+    [Fact]
     public void LastShotNeverSacrificesAClearToChargeStorage()
     {
         var g = new Run(1);
