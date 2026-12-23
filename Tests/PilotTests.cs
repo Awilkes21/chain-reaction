@@ -5,6 +5,26 @@ namespace Circuit.Tests;
 
 public class PilotTests
 {
+    [Fact]
+    public void PlanningSearchReachesTheExhaustiveOpeningOptimum()
+    {
+        var results = OpeningCheck.Evaluate();
+        foreach (var skill in new[] { Skill.Planner, Skill.Expert })
+            Assert.Equal(new OpeningCheck.Accuracy(252, 56, 0), results[skill]);
+    }
+
+    [Fact]
+    public void PressureRepeatsTheSameOutcomesAcrossPairedSeeds()
+    {
+        foreach (string name in Pressure.Profiles)
+        {
+            var a = Pressure.Play(29, name, Difficulty.Classic);
+            var b = Pressure.Play(29, name, Difficulty.Redline);
+            Assert.Equal(a.Rounds.Take(3), b.Rounds.Take(3));
+            Assert.Equal(b.Rounds, Pressure.Play(29, name, Difficulty.Redline).Rounds);
+        }
+    }
+
     [Theory]
     [InlineData("builder")]
     [InlineData("planner")]
@@ -69,6 +89,41 @@ public class PilotTests
         var action = Tactics.Choose(g, Skill.Expert, true);
         Assert.True(action.Shot.Score >= 654);
         Assert.True(g.Edit(action.Rack));
+    }
+
+    [Theory]
+    [InlineData(Difficulty.Standard)]
+    [InlineData(Difficulty.Overtime)]
+    [InlineData(Difficulty.Redline)]
+    public void ExpertCanWinAndResumeAtARealShop(Difficulty level)
+    {
+        string? checkpoint = null;
+        var play = new Study("expert");
+        play.Begin();
+        var won = Pilot.Finish(new Run(1, level), Skill.Expert, play, (run, result) =>
+        {
+            if (run.Shopping && run.S.Index == 5) checkpoint = Saves.Encode(run);
+        });
+        Assert.Equal(Phase.Won, won.S.Phase);
+        Assert.NotNull(checkpoint);
+        var resumed = Pilot.Finish(Saves.Decode(checkpoint), Skill.Expert, new Study("expert"));
+        Assert.Equal(Saves.Encode(won), Saves.Encode(resumed));
+    }
+
+    [Fact]
+    public void ARedrawCannotConsumeTheChosenPairOrDependOnTheHiddenPile()
+    {
+        var game = new Run(9);
+        var s = game.S;
+        s.Hand = [new(4, Trait.Charged), new(4, Trait.Twin), new(1)];
+        s.Pile = [new(10), new(2), new(3)];
+        var action = new Decision(s.Rack, new Pick(0, 1), game.Preview(0, partner: 1), 0);
+        Assert.Equal(2, Pilot.Discard(game, action));
+        s.Pile.Reverse(1, 2);
+        Assert.Equal(2, Pilot.Discard(game, action));
+        Assert.True(game.Discard(2));
+        Assert.Equal(-1, Pilot.Discard(game, action));
+        Assert.Equal(action.Shot.Events, game.Fire(0, 1).Events);
     }
 
     [Fact]

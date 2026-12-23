@@ -279,7 +279,7 @@ internal static class Tactics
                 {
                     bool bypass = load == TestLoad.Limiter && (result.Outputs == 1 && result.Energy >= 5 || pick.Partner.HasValue != input.Partner.HasValue);
                     var next = new Shot(layout.Board, hand[input.Lead], layout.Track, energy, 1234 + sample, plans, load,
-                        input.Partner is int i ? hand[i] : null, cores, s.Cells.Count, hot, bypass);
+                        input.Partner is int i ? hand[i] : null, cores, s.Cells.Count, hot, bypass, NeedMultiple: result.Outputs == 1);
                     probes++;
                     best = Math.Max(best, Engine.Run(next).Score);
                 }

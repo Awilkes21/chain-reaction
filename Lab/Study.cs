@@ -254,7 +254,10 @@ internal sealed class Study
             lateShots++;
             if (lower) lateLower++;
             if (partner != null) lateLinked++;
-            if (prior != null && !prior.Board.SequenceEqual(s.Rack.Board)) lateRewire++;
+            // Natural changes in hit counters, memory and round resets are not edits.
+            static (Part?, bool?, int?) Socket(Chip? c) => (c?.Kind, c?.Cross, c?.JitterId);
+            if (prior != null && (prior.Track != s.Rack.Track ||
+                !prior.Board.Select(Socket).SequenceEqual(s.Rack.Board.Select(Socket)))) lateRewire++;
         }
         foreach (int i in partner is int j ? new[] { lead, j } : new[] { lead })
         {

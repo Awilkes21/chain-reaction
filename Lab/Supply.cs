@@ -92,17 +92,17 @@ internal static class Supply
     {
         var s = g.S;
         study.Stock(g);
-        bool supportInverse = Has(s, Rectifier) || s.Plans.Contains(Plan.Polarity) || (g.Cores & Core.Mirror) != 0;
-        bool wantsCopy = Has(s, Relay) || s.Plans.Contains(Plan.Aftershock);
-        bool wantsEnergy = Has(s, Turbine);
-        bool protects = Has(s, Fuse);
+        bool SupportsInverse() => Has(s, Rectifier) || s.Plans.Contains(Plan.Polarity) || (g.Cores & Core.Mirror) != 0;
+        bool WantsCopy() => Has(s, Relay) || s.Plans.Contains(Plan.Aftershock);
+        bool WantsEnergy() => Has(s, Turbine);
+        bool Protects() => Has(s, Fuse);
         int Value(Cell c) => Math.Abs(c.Value) + (c.Trait switch
         {
-            Trait.Inverse => supportInverse ? 16 : -7,
-            Trait.Twin => wantsCopy ? 14 : 6,
-            Trait.Live => protects ? 12 : 6,
+            Trait.Inverse => SupportsInverse() ? 16 : -7,
+            Trait.Twin => WantsCopy() ? 14 : 6,
+            Trait.Live => Protects() ? 12 : 6,
             Trait.Gold => s.Index < 5 ? 6 : 2,
-            Trait.Charged => wantsEnergy ? 14 : 9,
+            Trait.Charged => WantsEnergy() ? 14 : 9,
             _ => 0
         });
         int Fit(Cell c, int slot) => Value(c) + Math.Min(6, Deck.Links(s.Cells, c, slot) * 2);

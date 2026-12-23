@@ -3,17 +3,29 @@ using Circuit;
 using System.Diagnostics;
 using static Circuit.Part;
 
-if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes" or "forks" or "openings" or "exposure" or "study"))
+if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes" or "forks" or "openings" or "exposure" or "pressure" or "study"))
 {
-    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft|lean|risk|paired|wired|bench|noFork|oneFork|stack|builder|planner|expert]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]  |  routes [count] [seed]  |  forks [count] [seed]  |  openings  |  exposure [even count] [seed]  |  study [count] [seed] [policy ...]");
+    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft|lean|risk|paired|wired|bench|noFork|oneFork|stack|builder|planner|expert]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]  |  routes [count] [seed]  |  forks [count] [seed]  |  openings  |  exposure [even count] [seed]  |  pressure [count] [seed] [policies ...]  |  study [count] [seed] [policy ...]  |  trace and study accept a final --standard, --overtime, --redline or --classic (default)");
     return;
 }
 bool traceMode = args[0] == "trace";
+Difficulty difficulty = Difficulty.Classic;
+if ((traceMode || args[0] == "study") && args[^1] is "--standard" or "--overtime" or "--redline" or "--classic")
+{
+    difficulty = Enum.Parse<Difficulty>(args[^1][2..], true);
+    args = args[..^1];
+}
+if (traceMode && args.Length > 3)
+{
+    Console.Error.WriteLine("Trace accepts a seed, a policy and an optional --classic, --standard, --overtime or --redline.");
+    Environment.ExitCode = 2;
+    return;
+}
 uint start = 1;
 int n = 100;
 if (args.Length > 1 && (traceMode ? !uint.TryParse(args[1], out start) :
     !int.TryParse(args[1], out n) || n is < 1 or > 10_000_000) ||
-    args.Length > 2 && (traceMode ? args[2] is not ("pulse" or "swarm" or "power" or "general" or "fixed" or "solo" or "open" or "links" or "draft" or "lean" or "risk" or "paired" or "wired" or "bench" or "noFork" or "oneFork" or "stack" or "builder" or "planner" or "expert") :
+    args.Length > 2 && (traceMode ? !Study.Policies.Contains(args[2]) && args[2] is not ("pulse" or "swarm" or "power" or "general" or "fixed" or "solo" or "open" or "links" or "draft" or "lean" or "risk" or "paired" or "wired" or "bench" or "noFork" or "oneFork" or "stack" or "builder" or "planner" or "expert") :
     !uint.TryParse(args[2], out start)))
 {
     Console.Error.WriteLine("Use a count of 1 to 10000000, a uint seed and a listed bot.");
@@ -21,7 +33,8 @@ if (args.Length > 1 && (traceMode ? !uint.TryParse(args[1], out start) :
     return;
 }
 var clock = Stopwatch.StartNew();
-if (args[0] == "study")
+if (args[0] == "pressure") Pressure.Compare(n, start, args.Length > 3 ? args[3..] : []);
+else if (args[0] == "study")
 {
     string[] policies = args.Length > 3 ? args[3..] : Study.Policies;
     foreach (string policy in policies)
@@ -36,19 +49,23 @@ if (args[0] == "study")
         for (uint i = 0; i < n; i++)
         {
             study.Begin();
-            study.End(Play(start + i, "bench", false, study: study));
+            study.End(Play(start + i, "bench", false, study: study, game: new Run(start + i, difficulty)));
         }
         study.Report(start);
     }
 }
 else if (args[0] == "exposure") Exposure(n, start);
-else if (args[0] == "openings") Openings();
+else if (args[0] == "openings") OpeningCheck.Evaluate(Console.Out);
 else if (args[0] == "hands") Hands(n, start);
 else if (args[0] == "sweep") Sweep(n, start);
 else if (args[0] == "trace")
 {
     string name = args.ElementAtOrDefault(2) ?? "general";
-    Play(start, name, true, study: Study.Players.Contains(name) ? new Study(name) : null);
+    Console.WriteLine($"Seed {start}  {difficulty}  {name}");
+    bool player = Study.Players.Contains(name) || Study.Policies.Contains(name) && name != "draft";
+    var study = player ? new Study(name) : null;
+    study?.Begin();
+    Play(start, player ? "bench" : name, true, study: study, game: new Run(start, difficulty));
 }
 else
 {
@@ -101,88 +118,6 @@ else
 }
 Console.WriteLine($"Elapsed {clock.Elapsed.TotalSeconds:0.00}s");
 
-// Compute the optimum for each legal feed once. All five-cell subsets then
-// share those results. An unused or unpowered Fork counts as no split.
-static void Openings()
-{
-    var deck = Deck.Starter();
-    var layout = Layout.Starter();
-    var parts = layout.Board.Concat(layout.Bench).OfType<Chip>().ToArray();
-    var board = new Chip?[Engine.Slots];
-    List<(int Mask, Cell Lead, Cell? Partner)> feeds = [];
-    for (int i = 0; i < deck.Count; i++)
-    {
-        feeds.Add((1 << i, deck[i], null));
-        for (int j = 0; j < deck.Count; j++)
-            if (i != j && deck[i].LinksWith(deck[j]))
-                feeds.Add(((1 << i) | (1 << j), deck[i], deck[j]));
-    }
-    long[,] best = new long[feeds.Count, 2];
-    int layouts = 0;
-    void Place(int index, int columns)
-    {
-        if (index < parts.Length)
-        {
-            Place(index + 1, columns); // Leave this chip on the bench.
-            var chip = parts[index];
-            for (int slot = 0; slot < Math.Min(Engine.Slots, parts.Length * 2); slot++)
-            {
-                if (board[slot] != null) continue;
-                int occupied = columns | (1 << (slot / 2));
-                board[slot] = chip;
-                Place(index + 1, occupied);
-                if (chip.Kind != Fork)
-                {
-                    board[slot] = chip with { Cross = true };
-                    Place(index + 1, occupied);
-                }
-                board[slot] = null;
-            }
-            return;
-        }
-        // Compress empty columns. Moving every later socket left preserves arrival order.
-        if ((columns & (columns + 1)) != 0) return;
-        layouts++;
-        for (int i = 0; i < feeds.Count; i++)
-            for (int lane = 0; lane < 2; lane++)
-            {
-                var (_, lead, partner) = feeds[i];
-                var shot = Engine.Run(new(board, lead, Track: lane, Partner: partner));
-                int split = shot.Events.Any(e => e.Kind == ActionKind.Hit && e.Part == Fork) ? 1 : 0;
-                best[i, split] = Math.Max(best[i, split], shot.Score);
-            }
-    }
-    Place(0, 0);
-    var quality = Enum.GetValues<Skill>().ToDictionary(x => x, _ => (best: 0, clears: 0, loss: 0L));
-    int hands = 0, splitWins = 0, otherWins = 0, splitClears = 0, otherClears = 0;
-    for (int mask = 0; mask < (1 << deck.Count); mask++)
-    {
-        if (System.Numerics.BitOperations.PopCount((uint)mask) != Run.HandSize) continue;
-        hands++;
-        var legal = Enumerable.Range(0, feeds.Count).Where(i => (feeds[i].Mask & mask) == feeds[i].Mask);
-        var other = legal.Max(i => best[i, 0]);
-        var split = legal.Max(i => best[i, 1]);
-        if (split > other) splitWins++;
-        if (other > split) otherWins++;
-        if (split >= Run.Rounds[0].Quota) splitClears++;
-        if (other >= Run.Rounds[0].Quota) otherClears++;
-        var game = new Run((uint)mask);
-        game.S.Hand = deck.Where((_, i) => (mask & (1 << i)) != 0).ToList();
-        game.S.Pile = deck.Where((_, i) => (mask & (1 << i)) == 0).ToList();
-        foreach (var level in Enum.GetValues<Skill>())
-        {
-            var shot = Tactics.Choose(game, level, scoreOnly: true);
-            long loss = Math.Max(other, split) - shot.Shot.Score;
-            if (loss < 0) throw new InvalidOperationException("Opening exceeded enumerated optimum.");
-            var q = quality[level];
-            quality[level] = (q.best + (loss == 0 ? 1 : 0), q.clears + (shot.Shot.Score >= game.Round.Quota ? 1 : 0), q.loss + loss);
-        }
-    }
-    Console.WriteLine($"{layouts} layouts, {hands} hands. Fork scores higher {splitWins}, lower {otherWins}, tied {hands - splitWins - otherWins}. One-shot clears with Fork {splitClears}, without {otherClears}.");
-    foreach (var (level, q) in quality)
-        Console.WriteLine($"{level} score-only without redraw: optimal {q.best}/{hands}, clears {q.clears}/{splitClears}, mean regret {q.loss / (double)hands:0.00}.");
-}
-
 static void Hands(int n, uint start)
 {
     int smaller = 0, special = 0;
@@ -230,13 +165,15 @@ static void Sweep(int n, uint seed)
         int value = (1 + d.Pick(15)) * (trait == Trait.Inverse ? -1 : 1);
         Core cores = Core.None;
         for (int j = 0, count = d.Pick(3); j < count; j++) cores |= (Core)(1 << d.Pick(6));
-        var load = (TestLoad)d.Pick(4);
+        var load = (TestLoad)d.Pick(Enum.GetValues<TestLoad>().Length);
         var second = (Trait)d.Pick(6);
         var s = new Shot(board, new(value, trait), d.Pick(2), 5 + d.Pick(11),
             d.Next(), plans[..d.Pick(8)], load,
             Partner: d.Pick(2) == 0 ? null : new Cell(second == Trait.Inverse ? -Math.Abs(value) : Math.Abs(value), second),
             Cores: cores, DeckSize: 5 + d.Pick(20), HotSlot: load == TestLoad.Friction ? d.Pick(12) : null,
-            BypassLimiter: load == TestLoad.Limiter && d.Pick(2) == 0);
+            BypassLimiter: load == TestLoad.Limiter && d.Pick(2) == 0, NeedMultiple: load == TestLoad.Switchback && d.Pick(2) == 0);
+        if (load == TestLoad.Thermal)
+            for (int j = 0; j < board.Length; j++) if (d.Pick(2) == 0) board[j] = board[j]! with { Hits = 1 };
         var r = Engine.Run(s);
         if (r.Energy is < 0 or > Engine.MaxEnergy || r.Score != r.Events.Sum(e => e.Points) ||
             r.Outputs > Engine.MaxSignals || r.Hits > Engine.MaxHits) throw new Exception($"Invariant failure at {i}");

@@ -52,7 +52,7 @@ internal static class Pilot
         return g;
     }
 
-    static int Discard(Run g, Decision choice)
+    internal static int Discard(Run g, Decision choice)
     {
         var s = g.S;
         if (s.Vent || s.Pile.Count == 0 || s.Points + choice.Shot.Score >= g.Round.Quota) return -1;
