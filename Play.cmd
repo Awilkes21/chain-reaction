@@ -31,5 +31,5 @@ dotnet test Tests\Circuit.Tests.csproj
 exit /b %errorlevel%
 
 :lab
-dotnet run --project Lab -c Release -- %2 %3 %4
+dotnet run --project Lab -c Release -- %2 %3 %4 %5 %6 %7 %8 %9
 exit /b %errorlevel%

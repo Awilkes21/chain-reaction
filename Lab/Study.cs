@@ -13,15 +13,18 @@ internal sealed class Study
         ["charge"] = Trait.Charged
     };
     public int Depth { get; }
+    public Skill? Level { get; }
+    public static readonly string[] Players = ["builder", "planner", "expert"];
     readonly string policy;
     readonly int force;
     readonly bool omit;
-    public static bool Valid(string name) => Policies.Contains(name) ||
+    public static bool Valid(string name) => Policies.Contains(name) || Players.Contains(name) ||
         name.Length == 5 && name[..4] is "take" or "pass" && name[4] is >= '0' and <= '4';
 
     public Study(string name)
     {
         policy = name;
+        if (Players.Contains(name)) Level = Enum.Parse<Skill>(name, true);
         force = name.StartsWith("take") || name.StartsWith("pass") ? int.Parse(name[4..]) : -1;
         omit = name.StartsWith("pass");
 
@@ -200,7 +203,9 @@ internal sealed class Study
             return Draft(g) ? 1 : 0;
         return 0;
     }
-    void Splice(Run g, int pick, int target)
+    public void Swapped(Offer draft) { Bought(draft); swaps++; }
+    public void Redrawn() => redraws++;
+    public void Splice(Run g, int pick, int target)
     {
         if (!g.Splice(pick, target)) throw new InvalidOperationException(g.Error);
         splices++;
