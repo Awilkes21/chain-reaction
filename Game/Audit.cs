@@ -299,7 +299,57 @@ public partial class Machine
             await Snap("junction");
             KeyPress(Key.Space);
             if (!S.Hand.Contains(new Cell(4, Trait.Charged)) || S.Pile.Count != 4) throw new Exception("Return path");
-            GD.Print($"Audit passed. {win} Grid, Reclaimer and both endings verified. Links, draft and splice verified on seed {linkSeed}, Jitter on {jitterSeed}.");
+            // Change modes with actual menu input. One seed must expose both
+            // alternate loads and keep the same layout in Classic.
+            Act(Cmd.Restart);
+            await Frame();
+            Tap(664, 270);
+            if (pendingLevel != Difficulty.Standard || S.Difficulty != Difficulty.Classic) throw new Exception("Difficulty selection mutated current run");
+            await Snap("difficulty");
+            Tap(949, 525);
+            if (S.Difficulty != Difficulty.Standard) throw new Exception("New run difficulty");
+            Act(Cmd.Restart);
+            KeyPress(Key.Right);
+            if (pendingLevel != Difficulty.Overtime) throw new Exception("Overtime navigation");
+            KeyPress(Key.Right);
+            Act(Cmd.Retry);
+            if (S.Difficulty != Difficulty.Redline) throw new Exception("Retry difficulty");
+            game = Enumerable.Range(1, 100).Select(i => new Run((uint)i, Difficulty.Standard)).First(g =>
+                g.Grid.At(5, 1)!.Round.Load == TestLoad.Thermal && g.Grid.At(8, 1)!.Round.Load == TestLoad.Switchback);
+            last = null;
+            ResetHand();
+            Act(Cmd.Grid);
+            stationId = 25;
+            await Snap("variantGrid");
+            Act(Cmd.Close);
+            void Jump(int index)
+            {
+                while (S.Index < index)
+                {
+                    S.Path.Add(game.Grid.DefaultExit(game.Current).Lane);
+                    S.Index++;
+                }
+                S.Used = 0;
+                S.Points = 0;
+                S.Hand = [new(9), new(4, Trait.Twin), new(4, Trait.Charged), new(6), new(5)];
+                S.Pile = [];
+                last = null;
+                ResetHand();
+            }
+            Jump(5);
+            Act(Cmd.Pick, 0);
+            KeyPress(Key.Space);
+            if (!game.Playing || S.Used != 1 || !game.Preview(0).Events.Any(e => e.Boss == TestLoad.Thermal)) throw new Exception("Heat surcharge");
+            await Snap("thermal");
+            Jump(8);
+            Act(Cmd.Pick, 1);
+            if (!game.Preview(1).Events.Any(e => e.Boss == TestLoad.Switchback && e.Points < 0)) throw new Exception("Switchback reduction");
+            await Snap("switchback");
+            Act(Cmd.Pick, 0);
+            KeyPress(Key.Space);
+            if (!S.LastSingleOutput) throw new Exception("Alternating output state");
+            await Snap("switchNext");
+            GD.Print($"Audit passed. Standard menu, Redline retry and boss variants on seed {S.Seed}. {win} Grid, Reclaimer and both endings verified. Links, draft and splice verified on seed {linkSeed}, Jitter on {jitterSeed}.");
             await ToSignal(GetTree().CreateTimer(1.1), SceneTreeTimer.SignalName.Timeout);
             GetTree().Quit();
         }

@@ -19,7 +19,7 @@ public sealed partial class Run
     private bool MeetsOrder(Result shot, int lead, int? partner) =>
         Round.Filled(shot, S.Hand[lead], partner is int i ? S.Hand[i] : null);
     private Payout PayoutFor(int used, bool filled) =>
-        new(5, Shots - used, filled ? 2 : 0, Current.Site == Site.Overload ? PowerGrid.ContractBonus : 0);
+        new(Schedules.BasePay(S.Difficulty, S.Index), Shots - used, filled ? 2 : 0, Current.Site == Site.Overload ? PowerGrid.ContractBonus : 0);
     public Payout Reward => PayoutFor(S.Used, S.Filled);
     public Payout ForecastPayout(Result shot, int lead, int? partner = null) =>
         Playing && S.Points + shot.Score >= Round.Quota ? PayoutFor(S.Used + 1, S.Filled || MeetsOrder(shot, lead, partner)) : default;
@@ -47,6 +47,8 @@ public sealed partial class Run
     public string BossStatus(bool linked) => Round.Load switch
     {
         TestLoad.Sag => S.FullPower ? "Full power restored. End at 0E to keep it." : "−2E. End at 0E for full power next shot.",
+        TestLoad.Thermal => "Used parts cost +1E on later shots.",
+        TestLoad.Switchback => S.LastSingleOutput ? "Need 2+ outputs. One earns 2/3." : "Need one output. 2+ earn 2/3.",
         TestLoad.Friction when S.HotSlot is int slot =>
             $"{(slot % 2 == 0 ? "A" : "B")}{slot / 2 + 1} costs +2E once. Repeat hits cost +1E.",
         TestLoad.Friction => "Repeat hits +1E. First active socket heats up.",

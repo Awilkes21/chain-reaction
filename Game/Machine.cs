@@ -12,7 +12,7 @@ public partial class Machine : Node2D
     enum Sheet { None, Guide, Book, Trace, Restart, Draft, Grid }
     enum Cmd
     {
-        None, Info, Help, Close, Book, Trace, Last, Restart, New, Retry, Seeded, Speed, Sound,
+        None, Info, Help, Close, Book, Trace, Last, Restart, New, Retry, Seeded, Level, Speed, Sound,
         Pick, Slot, Jack, Inlet, Undo, Fire, Redraw, Next, Buy, Reroll, Service, Deck,
         Sell, Peek, Page, Skip, Link, Draft, Offer, Add, Replace, Splice, Pile, Grid, Station
     }
@@ -42,6 +42,7 @@ public partial class Machine : Node2D
     Layout? oldRack;
     Cell[] oldHand = [];
     int oldCash, oldEnergy, firedIndex;
+    Difficulty pendingLevel;
     uint previousSeed;
     long beforeScore;
     static readonly string[] Rates = ["1×", "2×", "FAST", "SKIP"];
@@ -63,7 +64,7 @@ public partial class Machine : Node2D
                 Notify("Save could not be read. Starting a new shift.");
             }
         }
-        game ??= new(audit ? 27u : FreshSeed());
+        game ??= audit ? new Run(27, Difficulty.Classic) : new Run(FreshSeed(), Difficulty.Standard);
         ResetHand();
         if (audit) Audit();
     }
@@ -301,6 +302,11 @@ public partial class Machine : Node2D
             {
                 if (key is >= Key.Key0 and <= Key.Key9 && seedEntry.Length < 8) seedEntry += (int)(key - Key.Key0);
                 if (key == Key.Backspace && seedEntry.Length > 0) seedEntry = seedEntry[..^1];
+                if (key is Key.Left or Key.Right)
+                {
+                    int count = Enum.GetValues<Difficulty>().Length;
+                    Act(Cmd.Level, ((int)pendingLevel + (key == Key.Left ? count - 1 : 1)) % count);
+                }
                 return;
             }
             if (sheet == Sheet.Draft && key is >= Key.Key1 and <= Key.Key3) Act(Cmd.Offer, (int)(key - Key.Key1));
@@ -358,10 +364,13 @@ public partial class Machine : Node2D
         if (peek && action is Cmd.Slot or Cmd.Jack or Cmd.Inlet) { Notify("Rewire at the start of the next round."); return; }
         switch (action)
         {
+            case Cmd.Level:
+                if (sheet == Sheet.Restart && Enum.IsDefined((Difficulty)id)) pendingLevel = (Difficulty)id;
+                break;
             case Cmd.New:
             case Cmd.Retry:
             case Cmd.Seeded:
-                game = new(action == Cmd.Retry ? S.Seed : action == Cmd.Seeded ? uint.Parse(seedEntry) : FreshSeed());
+                game = new(action == Cmd.Retry ? S.Seed : action == Cmd.Seeded ? uint.Parse(seedEntry) : FreshSeed(), sheet == Sheet.Restart ? pendingLevel : S.Difficulty);
                 finishedAt = -10;
                 sheet = Sheet.None;
                 last = trace = null;
@@ -369,7 +378,7 @@ public partial class Machine : Node2D
                 ResetHand();
                 Save();
                 break;
-            case Cmd.Restart: seedEntry = ""; sheet = Sheet.Restart; break;
+            case Cmd.Restart: pendingLevel = S.Difficulty; seedEntry = ""; sheet = Sheet.Restart; break;
             case Cmd.Help: sheet = Sheet.Guide; break;
             case Cmd.Book: showPile = false; sheet = Sheet.Book; break;
             case Cmd.Pile: showPile = sheet != Sheet.Book || !showPile; sheet = Sheet.Book; break;

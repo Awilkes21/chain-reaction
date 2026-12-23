@@ -8,7 +8,7 @@ public readonly record struct PulseEvent(ActionKind Kind, int Slot, long Before,
 
 public sealed record Shot(Chip?[] Board, Cell Cell, int Track = 0, int Energy = 7,
     uint Seed = 0, Plan[]? Plans = null, TestLoad Load = TestLoad.Normal, Cell? Partner = null,
-    Core Cores = Core.None, int DeckSize = 10, int? HotSlot = null, bool BypassLimiter = false, Round? Inspection = null);
+    Core Cores = Core.None, int DeckSize = 10, int? HotSlot = null, bool BypassLimiter = false, Round? Inspection = null, bool NeedMultiple = false);
 
 public sealed record Result(Chip?[] Board, List<PulseEvent> Events, long Score, int Energy,
     int Cash, int Hits, int Outputs, int Bypasses, bool Limited, HeldCell Kept = HeldCell.None);
@@ -51,6 +51,8 @@ public static class Engine
         long score = 0;
         bool flyback = Installed(Core.Flyback);
         bool returned = false;
+        // Read from the incoming board so an extra arrival this shot cannot heat a cold chip.
+        bool Warm(int slot) => shot.Load == TestLoad.Thermal && shot.Board[slot]?.Hits > 0;
         bool Hot(int slot) => shot.Load == TestLoad.Friction && slot == shot.HotSlot;
 
         void MarkLimit(int slot, long before, long after)
@@ -113,7 +115,7 @@ public static class Engine
                 int lane = rack[2 * col]?.Kind == Part.Bus ? 0 : 1;
                 int bus = 2 * col + lane;
                 if (rack[bus]?.Kind == Part.Bus && rack[bus ^ 1] == null &&
-                    (flyback || energy >= Catalog.Parts[Part.Bus].Cost + (Hot(bus) ? 2 : 0)))
+                    (flyback || energy >= Catalog.Parts[Part.Bus].Cost + (Hot(bus) ? 2 : Warm(bus) ? 1 : 0)))
                 {
                     queue[lane].AddRange(queue[1 - lane]);
                     queue[1 - lane].Clear();
@@ -164,6 +166,7 @@ public static class Engine
                         var spec = Catalog.Parts[chip.Kind];
                         bool retrofit = Has(Plan.Legacy);
                         int price = Catalog.Cost(chip.Kind, retrofit) + (local > 0 && shot.Load == TestLoad.Friction ? 1 : 0);
+                        if (Warm(slot)) { Boss(slot, price, price + 1); price++; }
                         if (Hot(slot) && i == 0)
                         {
                             Boss(slot, price, price + 2);
@@ -302,6 +305,12 @@ public static class Engine
         }
         if (Has(Plan.Chorus) && tracks == 3) Bonus(Plan.Chorus, 10 * positive);
         if (Has(Plan.Ground) && energy == 0) Bonus(Plan.Ground, score / 2);
+        if (shot.Load == TestLoad.Switchback && (outputs > 1) != shot.NeedMultiple)
+        {
+            long reduced = score * 2 / 3;
+            log.Add(new(ActionKind.Boss, Slots + 2, score, reduced, energy, Points: reduced - score, Boss: shot.Load));
+            score = reduced;
+        }
         if (Has(Plan.Dividend) && energy >= 3) { cash += 2; Print(Plan.Dividend, Slots + 2, 2, 2); }
         var kept = HeldCell.None;
         if (returned && shot.Partner != null) kept = HeldCell.Partner;

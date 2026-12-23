@@ -65,6 +65,8 @@ public sealed record Layout(Chip?[] Board, Chip?[] Bench, int Track)
 public sealed class State
 {
     public int Version { get; set; } = 2;
+    public Difficulty Difficulty { get; set; } // Missing in existing saves means Classic.
+    public bool LastSingleOutput { get; set; }
     public bool OriginalOverload { get; set; }
     public bool Stabilized { get; set; }
     public uint Seed { get; set; }
@@ -125,10 +127,10 @@ public sealed partial class Run
     private readonly Stack<Layout> edits = new();
     private Shot? clearingShot;
 
-    public Run(uint seed)
+    public Run(uint seed, Difficulty difficulty = Difficulty.Classic)
     {
-        S = new() { Seed = seed, Path = [1] };
-        Grid = new(seed);
+        S = new() { Seed = seed, Path = [1], Difficulty = difficulty };
+        Grid = new(seed, difficulty: difficulty);
         Deal();
     }
 
@@ -142,7 +144,7 @@ public sealed partial class Run
             S.OriginalOverload = S.Index >= 1;
             S.Version = 2;
         }
-        Grid = new(state.Seed, S.Path.Count == 0 ? S.Index + 1 : S.GridStart, S.OriginalOverload);
+        Grid = new(state.Seed, S.Path.Count == 0 ? S.Index + 1 : S.GridStart, S.OriginalOverload, S.Difficulty);
         if (S.Path.Count == 0)
         {
             // Old saves keep their active quota and gain no retroactive cores or credit.
@@ -155,6 +157,7 @@ public sealed partial class Run
             || S.Credits < 0 || S.Credits > (Shopping ? MaxCredits : 0)
             || S.HotSlot is < 0 or >= Engine.Slots || (S.HotSlot != null && Round.Load != TestLoad.Friction)
             || (S.Stabilized && (Round.Load != TestLoad.Limiter || S.Used == 0))
+            || (S.LastSingleOutput && (S.Used == 0 || Round.Load != TestLoad.Switchback))
             || (S.FullPower && Round.Load != TestLoad.Sag))
             throw new InvalidDataException("Invalid power grid state.");
         // Pre-identity saves assign Jitters once, in board then bench order.
@@ -219,7 +222,7 @@ public sealed partial class Run
         clearingShot = null;
         S.Phase = Phase.Playing;
         S.Filled = S.Vent = false;
-        S.FullPower = S.LastLinked = S.Stabilized = false;
+        S.LastSingleOutput = S.FullPower = S.LastLinked = S.Stabilized = false;
         S.HotSlot = null;
         S.Credits = 0;
         S.Used = S.Carry = S.Rerolls = 0;
@@ -302,7 +305,7 @@ public sealed partial class Run
         var rack = layout ?? S.Rack;
         return new(rack.Board, S.Hand[i], rack.Track, Energy, ShotSeed,
             S.Plans.ToArray(), Round.Load, partner is int k ? S.Hand[k] : null,
-            Cores, S.Cells.Count, S.HotSlot, BypassLimiter(partner.HasValue), Current.Inspected && S.Used == 0 ? Round : null);
+            Cores, S.Cells.Count, S.HotSlot, BypassLimiter(partner.HasValue), Current.Inspected && S.Used == 0 ? Round : null, S.LastSingleOutput);
     }
 
     public Result Preview(int i, Layout? layout = null, int? partner = null) => Engine.Run(Prepare(i, layout, partner));
@@ -330,6 +333,7 @@ public sealed partial class Run
         S.Total += r.Score;
         S.Best = Math.Max(S.Best, r.Score);
         S.LastLinked = partner.HasValue;
+        S.LastSingleOutput = Round.Load == TestLoad.Switchback && r.Outputs == 1;
         S.Stabilized = Round.Load == TestLoad.Limiter && r.Outputs == 1 && r.Energy >= 5;
         S.FullPower = Round.Load == TestLoad.Sag && r.Energy == 0;
         if (Round.Load == TestLoad.Friction)

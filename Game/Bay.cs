@@ -139,7 +139,7 @@ public partial class Machine
                 bool dry = r?.Events.Any(e => e.Slot == s && e.Kind == ActionKind.Bypass) == true;
                 string memory = chip.Kind is Part.Delay or Part.Vault ? $" Stored {chip.Memory}." : "";
                 Register(box, Cmd.Slot, s, $"{PartTip(chip.Kind)} {chip.Hits} hits this round.{memory}" +
-                    (dry ? " Low energy. At least one arrival will pass unchanged." : ""));
+                    (Heated(chip) ? " Hot. Cost includes 1E extra per hit." : "") + (dry ? " Low energy. At least one arrival will pass unchanged." : ""));
                 Faceplate(c.X, c.Y, chip, s, on, dry, r);
                 Rect2 jack = new(c.X + 39, c.Y - 26, 42, 53);
                 Register(new(c.X + 21, c.Y + 28, 39, 26), Cmd.Jack, s, "Click to switch the output track.");
@@ -163,6 +163,9 @@ public partial class Machine
             load != TestLoad.Normal ? load switch
             {
                 TestLoad.Sag => "Spend every last unit of energy to recover full power.",
+                TestLoad.Thermal => "Red costs include heat. Bench swaps keep heat on the part.",
+                TestLoad.Switchback when r?.Events.Any(e => e.Kind == ActionKind.Boss) == true => "Mismatch. Change the output count or take two-thirds credit.",
+                TestLoad.Switchback => "Full credit. Next shot, switch between one and multiple outputs.",
                 TestLoad.Friction => "The first working socket heats up. Move its part before firing again.",
                 _ => "Switch single ↔ linked, or finish on one output with 5E for full power next shot."
             } :
@@ -214,8 +217,8 @@ public partial class Machine
         string flow = chip.Kind == Part.Fork ? "A+B" : chip.Cross ? "X" : "OUT";
         Text(x + 22, y + 30, flow, 15, Ink, 35, mono);
         Lamp(x - 46, y + 40, dry ? Red : Orange, on || flash);
-        int cost = PartCost(chip.Kind);
-        Text(x - 32, y + 30, $"{cost}E", 17, Ink, 42, mono);
+        int cost = PartCost(chip.Kind) + (Heated(chip) ? 1 : 0);
+        Text(x - 32, y + 30, $"{cost}E", 17, Heated(chip) ? new Color("9c3014") : Ink, 42, mono);
         if (dry) Mid(x - 12, y + 31, 30, "!", 16, new Color("9c3014"), mono);
         if (flash)
         {

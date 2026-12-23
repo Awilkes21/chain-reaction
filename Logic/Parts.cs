@@ -12,7 +12,7 @@ public enum Plan
     Chorus, Echo, Flywheel, Tripwire, Ground, Polarity, Aftershock, Salvage,
     Ramp, Legacy, Return, Dividend
 }
-public enum TestLoad { Normal, Sag, Friction, Limiter }
+public enum TestLoad { Normal, Sag, Friction, Limiter, Thermal, Switchback }
 
 public readonly record struct Cell(int Value, Trait Trait = Trait.Plain)
 {
@@ -126,6 +126,8 @@ public static class Catalog
         TestLoad.Sag => "Brownout",
         TestLoad.Friction => "Ratchet",
         TestLoad.Limiter => "Governor",
+        TestLoad.Thermal => "Heat soak",
+        TestLoad.Switchback => "Switchback",
         _ => "Standard"
     };
 
@@ -133,6 +135,8 @@ public static class Catalog
     {
         TestLoad.Sag => "Start 2 energy short. Finish at zero energy to restore full power for the next shot.",
         TestLoad.Friction => "Repeat hits cost 1 extra. The first working socket costs 2 more on its first hit next shot. Move the part to dodge.",
+        TestLoad.Thermal => "Parts that worked on an earlier shot cost 1 extra energy per hit. Heat follows the part. Swap in cool spares.",
+        TestLoad.Switchback => "Open with one output. Then switch between one and multiple outputs each shot. A mismatch earns two thirds of the score.",
         TestLoad.Limiter => "Half credit above 70 per pulse. Switch single ↔ linked to bypass, or end with one output and 5+ energy for full power next shot.",
         _ => "Standard load."
     };

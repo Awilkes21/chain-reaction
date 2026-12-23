@@ -21,21 +21,37 @@ public partial class Machine
             Sheet.Draft => "CELL DRAFT",
             Sheet.Book => "BLUEPRINTS  /  DECK",
             Sheet.Trace => trace == last ? "LAST SHOT" : "SHOT PREVIEW",
-            _ => "END THIS RUN?"
+            _ => "SET UP A RUN"
         };
         Text(206, 101, title, 36, Milk, 550, bold);
         Button(1216, 99, 178, 46, "CLOSE   [ESC]", Cmd.Close);
         switch (sheet)
         {
             case Sheet.Restart:
-                Mid(240, 261, 1120, "Starting over replaces the saved shift.", 34, Milk);
-                Mid(240, 334, 1120, "Retry for the same deals and rolls, or shuffle a new seed.", 22, Pale);
-                Button(461, 411, 302, 68, "RETRY SEED", Cmd.Retry);
-                Button(813, 411, 302, 68, "NEW RUN", Cmd.New, color: Orange, size: 31);
-                Mid(258, 548, 1084, "To play a specific seed, type up to eight digits.", 21, Pale);
-                Bevel(new(461, 608, 302, 64), Black, true);
-                Mid(472, 620, 280, seedEntry.PadRight(8, '_'), 30, Amber, mono);
-                Button(813, 608, 302, 64, "PLAY SEED", Cmd.Seeded, enabled: seedEntry.Length > 0);
+                Mid(245, 197, 1110, "SELECT DIFFICULTY     [← / →]", 21, Pale, mono);
+                foreach (var level in Enum.GetValues<Difficulty>())
+                {
+                    bool active = pendingLevel == level;
+                    Button(275 + (int)level * 266, 245, 252, 66, level.ToString().ToUpperInvariant(), Cmd.Level,
+                        id: (int)level, color: active ? Amber : null, size: 26);
+                }
+                Mid(254, 337, 1092, pendingLevel switch
+                {
+                    Difficulty.Classic => "Original quotas and bosses. Learn the circuit at your own pace.",
+                    Difficulty.Standard => "Tougher late quotas. Check the grid for this seed’s bosses.",
+                    Difficulty.Overtime => "Faster quota growth and a tighter budget. Build for the last three rounds.",
+                    _ => "Extreme quotas after Brownout. Plan for storage and repeated amplification."
+                }, 24, Milk);
+                int cut = Schedules.BasePay(pendingLevel, 3) == 4 ? 4 : 5;
+                string pay = pendingLevel == Difficulty.Classic ? "$5 base pay throughout" : $"$4 base pay from round {cut}";
+                Mid(250, 380, 1100, $"FINAL QUOTA   {Num(Schedules.Quota(pendingLevel, 8))}     /     {pay}", 21, Sky, mono);
+                Mid(234, 454, 1132, $"Current seed   {S.Seed:00000000}     /     Starting a run replaces the saved shift.", 20, Pale);
+                Button(461, 495, 302, 68, "RETRY SEED", Cmd.Retry, "Use the current seed with the selected difficulty.");
+                Button(813, 495, 302, 68, "NEW RUN", Cmd.New, color: Orange, size: 31);
+                Mid(258, 608, 1084, "To play a specific seed, type up to eight digits.", 21, Pale);
+                Bevel(new(461, 656, 302, 64), Black, true);
+                Mid(472, 668, 280, seedEntry.PadRight(8, '_'), 30, Amber, mono);
+                Button(813, 656, 302, 64, "PLAY SEED", Cmd.Seeded, enabled: seedEntry.Length > 0);
                 break;
             case Sheet.Guide: Guide(); break;
             case Sheet.Draft: DraftSheet(); break;

@@ -7,13 +7,14 @@ public enum Site { Intake, Reclaimer, Foundry, Archive, Overload, Core, Boss }
 public sealed record Station(int Index, int Lane, Site Site, Core Core = Core.None)
 {
     public int Id => Index * 3 + Lane;
+    public int BaseQuota { get; init; } = Run.Rounds[Index].Quota;
     public bool Inspected => Index is 6 or 7;
     public Round Round { get; init; } = Site == Site.Overload
         ? OverloadRound(Index, Index == 1 ? 20 : 30) : Run.Rounds[Index];
 
     internal static Round OverloadRound(int index, int percent) => Run.Rounds[index] with
     { Quota = (Run.Rounds[index].Quota * (100 + percent) + 99) / 100 };
-    public int Premium => Site == Site.Overload ? (Round.Quota - Run.Rounds[Index].Quota) * 100 / Run.Rounds[Index].Quota : 0;
+    public int Premium => Site == Site.Overload ? (Round.Quota - BaseQuota) * 100 / BaseQuota : 0;
     public string Name => Site switch
     {
         Site.Core => Core.Title(),
@@ -65,11 +66,23 @@ public sealed class PowerGrid
     public const int ContractBonus = 8;
     private static readonly int[] OldQuotas = [65, 120, 150, 235, 340, 470, 660, 900, 1150];
 
-    public PowerGrid(uint seed, int legacyCount = 0, bool originalOverload = false)
+    public PowerGrid(uint seed, int legacyCount = 0, bool originalOverload = false, Difficulty difficulty = Difficulty.Classic)
     {
+        if (!Enum.IsDefined(difficulty)) throw new ArgumentOutOfRangeException(nameof(difficulty));
         var dice = new Dice(seed ^ 0xe1ec7a13u);
+        // Boss draws must not perturb any other randomness, including core positions.
+        var bosses = new Dice(seed ^ 0x421bd34au);
         void Place(Station node)
         {
+            if (difficulty != Difficulty.Classic && node.Index >= 3)
+            {
+                int basis = Schedules.Quota(difficulty, node.Index);
+                int quota = node.Site == Site.Overload ? (basis * 130 + 99) / 100 : basis;
+                var load = node.Round.Load;
+                if (node.Site == Site.Boss && bosses.Pick(2) == 1)
+                    load = node.Index == 5 ? TestLoad.Thermal : TestLoad.Switchback;
+                node = node with { BaseQuota = basis, Round = node.Round with { Quota = quota, Load = load } };
+            }
             if (node.Index < legacyCount && node.Site != Site.Overload)
                 node = node with { Round = node.Round with { Quota = OldQuotas[node.Index] } };
             if (originalOverload && node.Site == Site.Overload && node.Index == 1)

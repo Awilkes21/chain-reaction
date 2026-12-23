@@ -179,7 +179,9 @@ public partial class Machine
                 Register(new(x, 831, step - 8, 40), Cmd.Book, tip: print.Detail);
             }
         }
-        Text(1350, 841, $"SEED  {S.Seed:00000000}", 19, Pale, 194, mono);
+        Text(1350, 828, S.Difficulty.ToString().ToUpperInvariant(), 16, S.Difficulty == Difficulty.Redline ? Orange : Amber, 192, mono);
+        Text(1350, 851, $"SEED  {S.Seed:00000000}", 17, Pale, 194, mono);
+        Register(new(1347, 823, 199, 53), Cmd.Info, tip: "Use New Run to change difficulty or replay this seed.");
         Screw(1565, 850);
     }
 
@@ -282,6 +284,7 @@ public partial class Machine
         ? "×" + Catalog.JitterMultiplier(Catalog.JitterRoll(playingBack ? previousSeed : game.ShotSeed, chip.JitterId))
         : Catalog.Parts[chip.Kind].Mark;
 
+    bool Heated(Chip chip) => game.Round.Load == TestLoad.Thermal && chip.Hits > 0;
     int PartCost(Part part) => Catalog.Cost(part, S.Plans.Contains(Plan.Legacy));
     string PartTip(Part part) => part == Part.Bias && S.Plans.Contains(Plan.Legacy)
         ? $"Retrofit active. Add {Catalog.BiasValue(S.Plans.Count)} to each arrival."
@@ -296,13 +299,13 @@ public partial class Machine
         Box(x + 4, y + 4, 55, 55, tint);
         Mid(x + 6, y + 16, 51, PartMark(part), 23, Ink, mono);
         Text(x + 67, y + 10, spec.Name.ToUpperInvariant(), 17, Ink, 96);
-        int cost = PartCost(part.Kind);
-        Text(x + 67, y + 33, cost + " E", 17, Steel, 68, mono);
+        int cost = PartCost(part.Kind) + (Heated(part) ? 1 : 0);
+        Text(x + 67, y + 33, cost + " E", 17, Heated(part) ? new Color("9c3014") : Steel, 68, mono);
         if (part.Cross) Text(x + 132, y + 32, "X", 17, Ink);
         if (id >= 0)
         {
             if (held == id || Over(r)) Rim(r.Grow(1), held == id ? Orange : Milk, 3);
-            Register(r, Cmd.Slot, id, PartTip(part.Kind));
+            Register(r, Cmd.Slot, id, PartTip(part.Kind) + (Heated(part) ? " Hot. Cost includes 1E extra per hit." : ""));
         }
     }
 }
