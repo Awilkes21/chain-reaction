@@ -21,6 +21,19 @@ dotnet run --project Lab -c Release -- runs 1000 1
 
 No service or asset download is needed to play after building. The panels, cables, oscilloscope, displays and PCM sounds are generated locally. The game uses system fonts with fallbacks. Windows is the tested platform.
 
+## Choose a difficulty
+
+A fresh install starts on **Standard**. Earlier saves continue on **Classic**. Open **New Run** and click a setting or use ← / →. **Retry Seed** uses the selected difficulty with the current seed. Choose **New Run** for another seed, or type a number and click **Play Seed**. Starting replaces the autosave. Esc cancels.
+
+| Difficulty | Final quota | Base cash per clear | Best for |
+| --- | ---: | --- | --- |
+| Classic | 1,800 | $5 throughout | Learning the parts with fixed bosses |
+| Standard | 3,000 | $5, then $4 from round five | A regular run with changing bosses |
+| Overtime | 5,500 | $5, then $4 from round four | Planning a build past Brownout |
+| Redline | 23,500 | $5, then $4 from round four | Testing extreme combinations |
+
+The opening three rounds are shared. Press **G** to see both later bosses from the start. Try **seed 1** on Standard for Heat Soak and Switchback. [Difficulty design and bot results](docs/Difficulty.md) explain how these settings were chosen.
+
 ## A first circuit
 
 1. Pick a positive cell. Follow the bright cables left to right. Bias adds four, then Gain doubles the result. An empty socket passes the pulse through.
@@ -39,13 +52,15 @@ Read the grid left to right. Green traces record your path. Amber traces lead to
 * **Foundry** gives one free part. **Archive** gives one free blueprint, or a part once you own every blueprint.
 * **Overload** raises round two to 144 (+20%) and later contract quotas by 30%. Clearing it always pays an extra $8.
 
-Each clear pays $5 base, **$2 extra for a one-shot clear** or **$1 extra for two shots**, plus $2 for a completed order. Hover **Clear** for the projected cash breakdown. Hover the energy meter to see which sockets ran dry. The supply counter itemizes the payout. Cash carries forward. Free actions survive rerolls but expire when you connect to the next station.
+Each clear pays the base amount for your difficulty, **$2 extra for a one-shot clear** or **$1 extra for two shots**, plus $2 for a completed order. Hover **Clear** for the projected cash breakdown. Hover the energy meter to see which sockets ran dry. The supply counter itemizes the payout. Cash carries forward. Free actions survive rerolls but expire when you connect to the next station.
 
 | Boss | Rule | How to respond |
 | --- | --- | --- |
 | 03 Brownout | Start two energy short | Finish a shot at zero energy for full power on the next shot. |
 | 06 Ratchet | Repeat hits cost one extra. The first working socket heats up for the next shot. | Move the part away from the red socket or budget two extra energy there on the first arrival. |
+| 06 Heat Soak | Parts used on an earlier shot cost one extra energy per hit | Heat follows the part. Swap in a spare or open with Charged. |
 | 09 Governor | Each pulse scores half the excess above 70 | Switch between single and linked inputs, or finish with one output and at least 5 energy for a bypass next shot. |
+| 09 Switchback | Open with one output. Then alternate between one and multiple pulses. A miss earns two thirds. | Check the output count in Preview. Merge with Bus, or split with Twin or Fork. |
 
 Try seed **27**. Clear Reclaimer in round two and trim weak cells. After Brownout, choose Coupler to keep linked shots affordable. That route reaches Overload or another Reclaimer. Later, Crossover lets a crossed Gain create a copy for Relay. Another approach is to build around Thin Film, which rewards single shots with up to four extra energy as the deck shrinks.
 
@@ -92,7 +107,7 @@ Hover a blueprint or **+1 energy** to compare it against the original clearing s
 | Leave shop | Route Grid or Enter. Select a lit station with the mouse, ↑ / ↓ or its displayed number, then Connect or Enter |
 | Replay a seed | New Run, then Retry Seed or type up to eight digits and click Play Seed |
 
-The single autosave lives at `user://shift-v1.json` (normally `%APPDATA%\Godot\app_userdata\Chain Reaction\shift-v1.json`). The game writes settled actions via a temporary file and resumes on launch. Firing commits the result before animation. The file name stays the same for older saves. Version 2 preserves existing round-two contracts and assigns stable Jitter identities. Future shots use the updated balance. Existing saves already in a shop receive the new draft benefit at the next eligible shop. The last trace, undo history, highlighted cell and presentation preferences are session state. Starting a fresh run replaces the save.
+The single autosave lives at `user://shift-v1.json` (normally `%APPDATA%\Godot\app_userdata\Chain Reaction\shift-v1.json`). The game writes settled actions via a temporary file and resumes on launch. Firing commits the result before animation. The file name stays the same for older saves. Version 2 preserves existing round-two contracts and assigns stable Jitter identities. Saves without a difficulty field keep the original Classic quotas, payouts and bosses. Existing saves already in a shop receive the new draft benefit at the next eligible shop. The last trace, undo history, highlighted cell and presentation preferences are session state. Starting a fresh run replaces the save.
 
 ## Verification and experiments
 
@@ -101,6 +116,10 @@ These PowerShell commands use the same local SDK selection as Play.cmd.
 ```powershell
 .\Play.cmd test
 .\Play.cmd audit
+.\Play.cmd lab pressure 2500 410001
+.\Play.cmd lab isolate 2500 410001 --redline
+.\Play.cmd lab study 1000 1 planner expert --overtime
+.\Play.cmd lab trace 1 expert --redline
 .\Play.cmd lab study 1000 1
 .\Play.cmd lab exposure 2500 170001
 .\Play.cmd lab trace 27 general
@@ -115,10 +134,12 @@ These PowerShell commands use the same local SDK selection as Play.cmd.
 .\Play.cmd lab sweep 100000 1
 ```
 
+The Lab compares the same seeds across all four settings with `pressure`. Use `isolate` to switch off one expert behavior per replay. It defaults to Redline. `study` and `trace` default to Classic for reproducibility. Append `--standard`, `--overtime` or `--redline` to select another setting. The policy `standard` and the difficulty flag `--standard` are independent.
+
 The scene audit simulates inputs on an isolated run and covers both endings. For a rendered audit, use the .NET console executable after building. This writes screenshots under `.godot` and exits. The command must print **Audit passed**.
 
 ```powershell
 & 'C:\Godot\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe' --path . --audio-driver Dummy -- --audit
 ```
 
-The standalone projects in [Logic](Logic), [Lab](Lab) and [Tests](Tests) have no Godot dependency. See [game design](docs/Design.md), [rules and extension guide](docs/Engineering.md), [gameplay report and prioritized backlog](docs/GameplayPass.md), [study method](docs/Study.md) and [detailed results](docs/StudyResults.md).
+The standalone projects in [Logic](Logic), [Lab](Lab) and [Tests](Tests) have no Godot dependency. See [game design](docs/Design.md), [rules and extension guide](docs/Engineering.md), [current results and backlog](docs/Difficulty.md), [earlier deck experiments](docs/GameplayPass.md), [study method](docs/Study.md) and [detailed results](docs/StudyResults.md).

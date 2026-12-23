@@ -1,5 +1,7 @@
 # Chain Reaction gameplay and balance pass
 
+This report describes the deck changes through `02917d4`. See [difficulty and bots](Difficulty.md) for the current default, boss variants, experiments and priorities.
+
 The largest change is in the first shop. A player can now turn an awkward number into a useful partner, see the consequence on the current circuit, and play that cell next round without spending the cash needed for a part. The same choice returns after Brownout and Ratchet. The machinery changes give players reasons to keep small inputs, spend or preserve Live, and decide where two lanes should become one.
 
 There are still nine rounds, 16 parts, 12 blueprints and six traits. Quotas, Fork, starting energy, prices, payout rules, station generation and metaprogression are unchanged. The new opening advantage depends on using the draft. Skilled search can still solve too much of the endgame.

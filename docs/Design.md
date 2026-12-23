@@ -21,6 +21,12 @@ The bosses pressure different decisions. Brownout asks how to spend the last ene
 
 Compare new prints and energy capacity with the shot that cleared the last quota. This shows when a purchase would have had a direct effect, including the risk of losing Ground by adding power. The workshop shows the cost of cutting a link partner and the grid shows what the current deck can do with each offered core.
 
+## How should the last three rounds feel?
+
+Keep one common opening through Brownout. Classic keeps the original pressure for learning or replay. Standard should still ask a player who cleared round six comfortably to spend the next two shops deliberately. Overtime pushes that decision earlier. Redline tests how far a player can exploit a build. The [paired runs](Difficulty.md) show that optimized bots still find frequent wins even here.
+
+Reveal both late bosses on the grid before the first purchase. On Heat Soak, a second copy of an inexpensive part can be worth keeping cool until shot two. On Switchback, a saved Twin or a spare Bus can recover full credit. A powerful circuit can accept the discount. Free editing remains a central skill. Test whether players can execute a planned second shot comfortably before charging them for edits.
+
 ## Build order
 
 1. Establish the .NET projects and deterministic simulator. Lock down rules with small trace tests.
