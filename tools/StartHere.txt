@@ -1,0 +1,18 @@
+CHAIN REACTION    /    Windows x64    /    Playable prototype
+
+Extract the entire ZIP, then open ChainReaction.exe. Keep the data folder
+and .pck beside it. The package includes Godot and the .NET runtime.
+
+Hit the quota in three shots. Clear nine rounds to win.
+Click a cell. Drag a part from the bench onto an empty socket.
+Watch the preview change. Space fires the shot or skips playback.
+Press F1 for help, P for the preview log, G for the route and Z to undo.
+
+Try the video opening
+Choose New Run, select Standard, type 9, then choose Play Seed.
+Click Charged 4 and right-click Twin 4. Move Bias one socket right.
+Drop Dynamo at the start of the lower track. Click its OUT jack.
+Put Fork just after Gain on the upper track. The preview should show 66.
+
+The game keeps one autosave per Windows account. New Run replaces it.
+The prototype shares its save with editor builds of Chain Reaction.

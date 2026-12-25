@@ -6,6 +6,26 @@ namespace Circuit.Tests;
 public class PilotTests
 {
     [Fact]
+    public void ShowcaseSnapshotsReplayTheFinaleWithOnlyALegalRewire()
+    {
+        var folder = Directory.CreateTempSubdirectory("chain-showcase-");
+        try
+        {
+            Showcase.Record(folder.FullName);
+            Run Load(int i) => Saves.Decode(File.ReadAllText(Path.Combine(folder.FullName, $"shot{i}.json")));
+            var game = Load(0);
+            Assert.Equal(2601, game.Fire(4, 2).Score);
+            Assert.Equal(320, game.S.Rack.At(6)?.Memory);
+            var next = Load(1);
+            Assert.True(game.Edit(next.S.Rack));
+            Assert.Equal(Saves.Encode(next), Saves.Encode(game));
+            Assert.Equal(281568, game.Fire(1, 3).Score);
+            Assert.Equal(Phase.Won, game.S.Phase);
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void PlanningSearchReachesTheExhaustiveOpeningOptimum()
     {
         var results = OpeningCheck.Evaluate();

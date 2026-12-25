@@ -3,6 +3,12 @@ using Circuit;
 using System.Diagnostics;
 using static Circuit.Part;
 
+if (args is ["showcase"])
+{
+    Showcase.Record();
+    return;
+}
+
 if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes" or "forks" or "openings" or "exposure" or "pressure" or "isolate" or "study"))
 {
     Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft|lean|risk|paired|wired|bench|noFork|oneFork|stack|builder|planner|expert]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]  |  routes [count] [seed]  |  forks [count] [seed]  |  openings  |  exposure [even count] [seed]  |  isolate [count] [seed] [--redline]  |  pressure [count] [seed] [policies ...]  |  study [count] [seed] [policy ...]  |  trace and study accept a final --standard, --overtime, --redline or --classic (default)");

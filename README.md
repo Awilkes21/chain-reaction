@@ -21,6 +21,19 @@ dotnet run --project Lab -c Release -- runs 1000 1
 
 No service or asset download is needed to play after building. The panels, cables, oscilloscope, displays and PCM sounds are generated locally. The game uses system fonts with fallbacks. Windows is the tested platform.
 
+## Make a Windows package or record gameplay
+
+Run the scripts in separate PowerShell processes from the project root. They use `GODOT4` or the installation path above. The ZIP requires Godot 4.8 stable .NET export templates for Windows x64. The package script can also use a local template under `.godot/releasehome/Godot/export_templates/4.8.stable.mono`. Recording requires a graphics driver, FFmpeg with H.264 and WebP support, and ffprobe on PATH.
+
+```powershell
+powershell -NoProfile -File tools/Package.ps1
+powershell -NoProfile -File tools/Record.ps1
+```
+
+* **Package** exports a fresh self-contained game, adds Godot and .NET notices, extracts the resulting ZIP and runs the gameplay audit against its executable. Only a passing archive reaches `dist/ChainReaction-win-x64.zip`. Distribute the complete ZIP. Extract all files before running ChainReaction.exe. The build is unsigned and uses the same autosave as the editor.
+* **Record** uses `Lab showcase` to produce snapshots of the Expert bot's final round. Godot Movie Maker renders a 27-second sequence at 30 fps with the game's own sounds. It starts with a manual circuit on Standard seed 9, then switches to the two-shot finish on Redline seed 1. The second layout must pass the regular edit rules. Recording skips autosave and the editor-only overlay is excluded from release builds. The MP4 and poster go to `dist/chain-reaction.mp4` and `dist/chain-reaction.webp`.
+* The portfolio's `public/projects/chain-reaction` directory contains a copy of the release files, a WebVTT caption track and `results.csv` from [the matched trials](docs/PressureRuns.csv). A rebuild only updates this game's ignored `dist` folder. Review captions, download size and chart values before updating the site.
+
 ## Choose a difficulty
 
 A fresh install starts on **Standard**. Earlier saves continue on **Classic**. Open **New Run** and click a setting or use ← / →. **Retry Seed** uses the selected difficulty with the current seed. Choose **New Run** for another seed, or type a number and click **Play Seed**. Starting replaces the autosave. Esc cancels.

@@ -96,6 +96,9 @@ public partial class Machine
             Box(x, y, 6, h, Orange);
             Wrap(x + 18, y + 9, 372, note, 19, Ink);
         }
+#if TOOLS
+        if (showcase) ShowcaseOverlay();
+#endif
     }
 
     void Header()

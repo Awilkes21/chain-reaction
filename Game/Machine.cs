@@ -55,6 +55,14 @@ public partial class Machine : Node2D
         file = ProjectSettings.GlobalizePath("user://shift-v1.json");
         Grain();
         synth = new(this);
+#if TOOLS
+        if (OS.GetCmdlineUserArgs().Contains("--showcase"))
+        {
+            audit = true;
+            BeginShowcase();
+            return;
+        }
+#endif
         if (!audit && File.Exists(file))
         {
             try { game = Saves.Decode(File.ReadAllText(file)); }
@@ -179,6 +187,9 @@ public partial class Machine : Node2D
 
     public override void _Process(double delta)
     {
+#if TOOLS
+        if (showcase) ShowcaseFrame();
+#endif
         float dt = (float)delta;
         time += dt;
         hoverTime += dt;

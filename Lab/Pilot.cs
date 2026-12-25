@@ -2,7 +2,8 @@ using Circuit;
 
 internal static class Pilot
 {
-    public static Run Finish(Run g, Skill skill, Study study, Action<Run, Result>? measure = null, bool trace = false, ExpertTrial trial = ExpertTrial.Full)
+    public static Run Finish(Run g, Skill skill, Study study, Action<Run, Result>? measure = null, bool trace = false,
+        ExpertTrial trial = ExpertTrial.Full, Action<Run, Pick>? beforeFire = null)
     {
         void Say(string line) { if (trace) Console.WriteLine(line); }
         var s = g.S;
@@ -41,6 +42,7 @@ internal static class Pilot
                 for (int lane = 0; lane < 2; lane++) Say("  " + string.Join(" ", rack.Board.Where((_, i) => i % 2 == lane).Select(chip)));
             }
             study.BeforeShot(g, input.Lead, input.Partner);
+            beforeFire?.Invoke(g, input);
             var result = g.Fire(input.Lead, input.Partner);
             if (result.Score != forecast.Score || result.Energy != forecast.Energy || !result.Events.SequenceEqual(forecast.Events) ||
                 !result.Board.SequenceEqual(forecast.Board) || result.Score != result.Events.Sum(e => e.Points))
