@@ -4,6 +4,10 @@ Build an instrument that turns numbered cells into production runs. Hit nine quo
 
 ![A late-round machine crosses tracks twice to trigger Crossover against the Governor](docs/Board.png)
 
+## Play the browser demo locally
+
+Three short challenges use the same C# scoring engine as the desktop game. With .NET 10 and Node.js 20 or newer, run `cd Web` and `npm run dev` from the checkout. Open [the local demo](http://127.0.0.1:39709/). See [Web/README.md](Web/README.md) for controls, release builds, browser tests and static hosting.
+
 ## Play on Windows
 
 Double-click **Play.cmd** to build and play. **Editor.cmd** opens the project in Godot .NET. Press **F5** to run it there. These scripts look for Godot 4.8 .NET in the original installation at `C:\Godot\Godot_v4.8-stable_mono_win64`. Set `GODOT4` to the full path of the .NET engine executable for another location.

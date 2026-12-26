@@ -8,3 +8,4 @@ TestResults/
 .idea/
 *.user
 *.tmp
+/dist/

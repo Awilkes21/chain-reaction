@@ -1,0 +1,14 @@
+{
+  "name": "chain-reaction-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "dotnet publish Console.csproj -c Release",
+    "start": "node serve.mjs",
+    "dev": "npm run build && node serve.mjs --dev",
+    "test": "dotnet run --project Verify -c Release && node check.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
+}
