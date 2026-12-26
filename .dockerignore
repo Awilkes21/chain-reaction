@@ -1,0 +1,13 @@
+**
+!Logic/
+Logic/**
+!Logic/*.cs
+!Logic/Circuit.csproj
+!Collector/
+Collector/**
+!Collector/*.cs
+!Collector/Collector.csproj
+!Collector/schema.sql
+**/bin
+**/obj
+**/.env*

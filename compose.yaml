@@ -1,0 +1,37 @@
+name: chain-reaction
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: chain
+      POSTGRES_PASSWORD: ${CHAIN_DB_ADMIN:?Generate secrets with Telemetry.cmd up}
+      CHAIN_DB_PASSWORD: ${CHAIN_DB_PASSWORD:?Missing collector DB password}
+    volumes:
+      - playtests:/var/lib/postgresql/data
+      - ./Collector/init.sql:/docker-entrypoint-initdb.d/01-role.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d chain"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  collector:
+    build:
+      context: .
+      dockerfile: Collector/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Playtests: "Host=db;Database=chain;Username=chain_collector;Password=${CHAIN_DB_PASSWORD:?Missing DB password};SSL Mode=Disable;Maximum Pool Size=12;Timeout=5;Command Timeout=10"
+      CHAIN_LAB_TOKEN: ${CHAIN_LAB_TOKEN:?Missing private reader token}
+    ports:
+      - "127.0.0.1:${CHAIN_COLLECTOR_PORT:-5088}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+volumes:
+  playtests:

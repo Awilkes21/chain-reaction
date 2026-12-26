@@ -9,3 +9,8 @@ TestResults/
 *.user
 *.tmp
 /dist/
+.env
+.env.*
+!.env.example
+telemetry-url.txt
+sharing-v1.json
