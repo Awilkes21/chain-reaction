@@ -171,10 +171,11 @@ public partial class Machine
         BossStrip();
         var cores = Enum.GetValues<Core>().Where(c => (game.Cores & c) != 0).ToArray();
         bool offers = game.KitOffers.Count > 0;
-        if (S.Phase is Phase.Won or Phase.Lost && playtest?.Count > 0)
+        if (S.Phase is Phase.Won or Phase.Lost && (playtest?.Count > 0 || uploads?.Enabled == true))
         {
             Button(347,831,240,39,"PLAYTEST DATA",Cmd.Research,"Export local recordings or diagnostics.",color:Sky);
-            Text(612,841,settings.Logging ? "Run recorded locally. Export to share." : "History available. Recording is off.",18,Pale,427);
+            Text(612,841,uploads?.Enabled == true ? uploads.Status :
+                settings.Logging ? "Run recorded locally. Export to share." : "History available. Recording is off.",18,Pale,427);
         }
         else if (S.Plans.Count + cores.Length == 0 && S.Mods == Mod.None && !offers)
             Text(347, 842, "Reach the quota in three shots to open the shop. Clear nine rounds to win.", 18, Pale, 690);

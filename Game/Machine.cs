@@ -12,6 +12,7 @@ public partial class Machine : Node2D
     enum Cmd
     {
         None, Menu, Resume, Learn, Options, Research, Quit, Adjust, ExportLog, OpenFolder, DeleteLog, ConfirmDelete, Diagnostics, EndPractice,
+        Sharing, Share, StopSharing, Erase, ConfirmErase,
         Info, Help, Close, Book, Trace, Last, Restart, New, Retry, Seeded, Level, Speed, Sound,
         Pick, Slot, Jack, Inlet, Undo, Fire, Redraw, Next, Buy, Reroll, Service, Deck,
         Sell, Peek, Page, Skip, Link, Draft, Offer, Add, Replace, Splice, Pile, Grid, Station, Alternate, Wiring, Kits, Installed, Install,
@@ -84,6 +85,7 @@ public partial class Machine : Node2D
     {
         if (capture || Practicing) return;
         playtest?.Observe(live);
+        uploads?.Log?.Observe(live);
         if (audit) return;
         started = true;
         PersistShift();
@@ -103,7 +105,10 @@ public partial class Machine : Node2D
     {
         float dt = (float)delta;
         time += dt;
-        playtest?.Tick(dt, focused && !playingBack && !InMenu && !Practicing);
+        bool active = focused && !playingBack && !InMenu && !Practicing;
+        playtest?.Tick(dt, active);
+        uploads?.Log?.Tick(dt, active);
+        if (!audit && !capture) uploads?.Pump();
         PanViewport(dt);
         hoverTime += dt;
         noticeTime -= dt;
@@ -129,7 +134,7 @@ public partial class Machine : Node2D
         if (capture) return;
         if (input is InputEventKey { Pressed: true, Echo: false } key)
         {
-            if (!InMenu && !Practicing) playtest?.Activity();
+            RecordActivity();
             KeyPress(key.Keycode, key.ShiftPressed);
             QueueRedraw();
         }
@@ -137,7 +142,7 @@ public partial class Machine : Node2D
         {
             pointer = m.Position;
             mouse = GetCanvasTransform().AffineInverse() * pointer;
-            if (!InMenu && !Practicing && input is InputEventMouseButton { Pressed: true }) playtest?.Activity();
+            if (input is InputEventMouseButton { Pressed: true }) RecordActivity();
             hoverTime = 0;
             if (playingBack && pressed.Action == Cmd.Scrub && input is InputEventMouseMotion) Scrub(mouse.X);
             if (input is InputEventMouseMotion && pressed.Action == Cmd.Slot &&
@@ -146,6 +151,13 @@ public partial class Machine : Node2D
             if (input is InputEventMouseButton b) Click(b.ButtonIndex, b.Pressed);
             QueueRedraw();
         }
+    }
+
+    void RecordActivity()
+    {
+        if (InMenu || Practicing) return;
+        playtest?.Activity();
+        uploads?.Log?.Activity();
     }
 
     void Click(MouseButton button, bool press)
@@ -350,6 +362,7 @@ public partial class Machine : Node2D
                 SetPage(Page.Off);
                 started = true;
                 playtest?.NewRun(live, action == Cmd.Retry);
+                uploads?.NewRun(live, action == Cmd.Retry);
                 finishedAt = -10;
                 sheet = Sheet.None;
                 reel.Clear();

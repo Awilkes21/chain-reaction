@@ -5,7 +5,7 @@ namespace Works;
 
 public partial class Machine
 {
-    enum Page { Off, Home, Options, Data, ConfirmClear }
+    enum Page { Off, Home, Options, Data, ConfirmClear, Sharing, ConfirmErase }
     enum Dial { Master, Effects, Speed, Mode, Motion, Shake, Zoom, Logging }
     Page screen;
     bool InMenu => screen != Page.Off;
@@ -13,19 +13,27 @@ public partial class Machine
     Preferences settings = new();
     string configFile = "";
     PlaytestLog? playtest;
+    RunUploads? uploads;
 
     void BootConsole()
     {
         configFile = ProjectSettings.GlobalizePath("user://preferences.json");
         var prefs = Preferences.Load(configFile, out bool recovered);
         ChangePreferences(prefs, false);
-        if (recovered && noticeTime <= 0) Notify("Preferences unreadable. Defaults restored. Recording is off.");
-        playtest = new PlaytestLog(ProjectSettings.GlobalizePath("user://"), Notify);
+        if (recovered && noticeTime <= 0) Notify("Preferences reset. Local recording is off.");
+        string folder = ProjectSettings.GlobalizePath("user://");
+        playtest = new PlaytestLog(folder, Notify);
         playtest.SetEnabled(settings.Logging, live);
+        uploads = new(folder, RunUploads.ConfiguredEndpoint(Path.GetDirectoryName(OS.GetExecutablePath())!), Notify);
+        if (started) uploads.Resume(live);
         screen = Page.Home;
     }
 
-    public override void _ExitTree() => DetachDiagnostics();
+    public override void _ExitTree()
+    {
+        uploads?.Dispose();
+        DetachDiagnostics();
+    }
 
     public override void _Notification(int what)
     {
@@ -118,16 +126,40 @@ public partial class Machine
     {
         switch (cmd)
         {
-            case Cmd.Menu: SetPage(screen == Page.ConfirmClear ? Page.Data : Page.Home); break;
+            case Cmd.Menu:
+                SetPage(screen switch
+                {
+                    Page.ConfirmClear or Page.Sharing => Page.Data,
+                    Page.ConfirmErase => Page.Sharing,
+                    _ => Page.Home
+                });
+                break;
             case Cmd.Adjust: Adjust(id); return true;
             case Cmd.Resume:
                 SetPage(Page.Off);
-                if (!started) { started = true; Save(); }
+                if (!started)
+                {
+                    started = true;
+                    uploads?.NewRun(live, false);
+                    Save();
+                }
                 break;
             case Cmd.Learn: StartPractice(); break;
             case Cmd.EndPractice: EndPractice(); break;
             case Cmd.Options: SetPage(Page.Options); break;
             case Cmd.Research: SetPage(Page.Data); break;
+            case Cmd.Sharing: SetPage(Page.Sharing); break;
+            case Cmd.Share:
+                if (uploads?.Enable() == true) Notify("Online sharing on. Start a new run to contribute.");
+                break;
+            case Cmd.StopSharing:
+                uploads?.Stop();
+                break;
+            case Cmd.Erase: SetPage(Page.ConfirmErase); break;
+            case Cmd.ConfirmErase:
+                uploads?.Delete();
+                SetPage(Page.Sharing);
+                break;
             case Cmd.DeleteLog: SetPage(Page.ConfirmClear); break;
             case Cmd.ConfirmDelete: playtest?.Clear(live); SetPage(Page.Data); break;
             case Cmd.ExportLog: playtest?.Export(); break;

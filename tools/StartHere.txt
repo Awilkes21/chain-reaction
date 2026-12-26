@@ -18,12 +18,15 @@ The game autosaves locally. A new run replaces the current run. Editor
 and desktop builds share the same Windows account's save directory.
 If the current save cannot load, the game tries the previous backup.
 
-Playtest recording is off by default. To participate, choose Playtest Data,
-then Record Runs before starting a new game. It keeps up to 20 attempts
+Online sharing and local recording both start off on a new profile.
+@SHARING@
+
+To record locally, choose Playtest Data, then Record Runs Locally
+before starting a new game. It keeps up to 20 attempts
 locally, including machine layouts, decisions, outcomes and active time.
 Practice is excluded. After playing, use Export JSON, then Open Folder.
 Share only the latest export. Clear History leaves exported files alone.
 
 If something breaks, select Playtest Data, then Export Diagnostics.
 Include what you did and what you expected. Review files before sharing.
-The game never uploads either report.
+Diagnostics and manually exported files stay on this computer.

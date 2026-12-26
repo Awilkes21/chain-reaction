@@ -14,9 +14,16 @@ public partial class Machine
         if (screen == Page.Home) HomePanel();
         else
         {
-            Text(111, 93, screen == Page.Options ? "SETTINGS" : "PLAYTEST DATA", 66, Milk, 761, bold);
+            string title = screen switch
+            {
+                Page.Options => "SETTINGS",
+                Page.Sharing or Page.ConfirmErase => "ONLINE SHARING",
+                _ => "PLAYTEST DATA"
+            };
+            Text(111, 93, title, 66, Milk, 951, bold);
             Button(1245, 101, 237, 58, "BACK    [ESC]", Cmd.Menu, color: Ivory, size: 22);
             if (screen == Page.Options) OptionsPanel();
+            else if (screen is Page.Sharing or Page.ConfirmErase) SharingPanel();
             else DataPanel();
         }
         Text(70, 852, $"CHAIN REACTION     /     v{ReleaseInfo.Version}", 16, Pale, 561, mono);
@@ -60,10 +67,14 @@ public partial class Machine
         Button(970, 488, 489, 54, "NEW RUN   /   CHOOSE SEED    [N]", Cmd.Restart, "Choose difficulty and seed. Start a fresh run.", size: 20);
         Button(970, 559, 234, 55, "SETTINGS   [O]", Cmd.Options, size: 20);
         Button(1224, 559, 235, 55, "GUIDE   [F1]", Cmd.Help, size: 20);
-        Button(970, 631, 489, 54, "PLAYTEST DATA    [D]", Cmd.Research, "Recording is optional. Export local data to compare with bots.");
+        Button(970, 631, 489, 54, "PLAYTEST DATA    [D]", Cmd.Research, "Optional online sharing, local recording and diagnostic exports.");
         bool blocked = playtest?.Blocked == true;
-        Lamp(984, 719, blocked ? Red : Lime, blocked || settings.Logging);
-        Text(1003, 707, blocked ? "Check playtest data" : settings.Logging ? "Recording locally" : "Recording off", 19, Pale, 254);
+        bool sharing = uploads?.Enabled == true;
+        Lamp(984, 719, blocked ? Red : sharing ? Sky : Lime, blocked || settings.Logging || sharing);
+        Text(1003, 707, sharing ? "Online sharing on" : uploads?.HasConsent == true ? "Online sharing paused" :
+            uploads?.Deleting == true ? "Deletion pending" :
+            blocked ? "Check playtest data" : settings.Logging ? "Recording locally" :
+            uploads?.CanEnable == true ? "Optional online playtest" : "Recording off", 19, Pale, 254);
         Button(1273, 703, 186, 50, "QUIT", Cmd.Quit);
         string problem = saveStatus == "Failed" ? "Autosave failed" :
             !started && saveSource == SaveSource.Unavailable ? "Save unavailable" :
@@ -150,27 +161,65 @@ public partial class Machine
         if (screen == Page.ConfirmClear)
         {
             Mid(171,310,1258,"CLEAR LOCAL HISTORY?",49,Amber,bold);
-            Mid(171,405,1258,"This removes the local playtest records. Exported files and your game save stay intact.",24,Milk);
+            Mid(171,405,1258,"This removes local history only. Your save, exports and any online sharing stay intact.",24,Milk);
             Button(402,522,370,75,"CANCEL",Cmd.Menu,size:25);
             Button(828,522,370,75,"CLEAR HISTORY",Cmd.ConfirmDelete,color:Red,size:25);
             return;
         }
-        Bevel(new(110,204,1370,184), Case);
-        Lamp(150,249,on?Lime:Pale,on,9);
-        Text(179,229,blocked?"HISTORY UNREADABLE":on?"RECORDING LOCALLY":"RECORDING OFF",32,on?Lime:Milk,576,bold);
-        Button(1069,226,377,66,settings.Logging?"STOP RECORDING":"RECORD RUNS",Cmd.Adjust,id:(int)Dial.Logging+1,color:on?Ivory:Sky,size:22,enabled:!blocked || settings.Logging);
-        Wrap(145,293,871,"Optional. Keep up to 20 runs on this device. Includes seeds, difficulty, decisions, active play time, machine layouts and outcomes.",21,Milk);
-        Mid(1058,321,396,$"{count} / 20 RUNS",21,Pale,mono);
-        Text(117,425,"PLAYTEST HISTORY",24,Milk,598);
-        Wrap(117,466,690,blocked ? "Recording paused. Back up playtests-v1.json in the user data folder, then clear local history to reset it." : "No names or account details. Nothing uploads automatically. Turning recording off keeps the existing history. Practice is excluded.",20,Pale);
-        Button(874,443,291,59,"EXPORT JSON",Cmd.ExportLog,color:Lime,size:21,enabled:count>0);
-        Button(1188,443,292,59,"CLEAR HISTORY",Cmd.DeleteLog,size:21,enabled:blocked || count>0);
-        Line(110,568,1483,568,Steel,1);
-        Text(117,596,"DIAGNOSTICS",24,Milk);
-        Wrap(117,633,690,"Export build, system and error details for troubleshooting. This separate report omits game saves and playtest history.",20,Pale);
-        Button(874,610,606,59,"EXPORT DIAGNOSTICS",Cmd.Diagnostics,size:21);
-        Line(110,724,1483,724,Steel,1);
-        Text(117,762,"Import the exported JSON in Lab → Playtests, or share it directly with the developer.",20,Sky,1012);
-        Button(1188,746,292,54,"OPEN FOLDER",Cmd.OpenFolder,size:20);
+        bool sharing = uploads?.Enabled == true;
+        Bevel(new(110,196,1370,141), Case);
+        Lamp(148,238,Sky,sharing,9);
+        Text(177,217,"ONLINE PLAYTEST",30,sharing?Sky:Milk,735,bold);
+        Text(143,273,uploads?.Status ?? "Online sharing unavailable.",21,Pale,869);
+        Button(1050,231,396,66,"ONLINE SHARING",Cmd.Sharing,"Review data, opt in, stop sharing or delete uploads.",color:Sky,size:22);
+        Lamp(146,397,Lime,on,8);
+        Text(174,379,blocked?"HISTORY UNREADABLE":on?"LOCAL RECORDING ON":"LOCAL RECORDING OFF",28,on?Lime:Milk,500,bold);
+        Text(687,384,$"{count} / 20 RUNS",19,Pale,177,mono);
+        Wrap(120,432,691,blocked ? "Recording paused. Back up playtests-v1.json, then clear history to reset local recording." :
+            "Keep seeds, decisions, play time, layouts and results on this device. Local recording is independent of online sharing. Export JSON to inspect runs in Lab.",21,Pale);
+        Button(874,381,606,59,settings.Logging?"STOP LOCAL RECORDING":"RECORD RUNS LOCALLY",Cmd.Adjust,id:(int)Dial.Logging+1,color:on?Ivory:Lime,size:21,enabled:!blocked || settings.Logging);
+        Button(874,463,291,56,"EXPORT JSON",Cmd.ExportLog,size:21,enabled:count>0);
+        Button(1188,463,292,56,"CLEAR HISTORY",Cmd.DeleteLog,size:21,enabled:blocked || count>0);
+        Line(110,565,1483,565,Steel,1);
+        Text(117,602,"DIAGNOSTICS",25,Milk);
+        Wrap(117,649,690,"Export build, system and error details for troubleshooting. This separate report omits game saves and playtest history.",20,Pale);
+        Button(874,607,606,59,"EXPORT DIAGNOSTICS",Cmd.Diagnostics,size:21);
+        Button(874,691,606,56,"OPEN EXPORT FOLDER",Cmd.OpenFolder,size:20);
+    }
+
+    void SharingPanel()
+    {
+        if (uploads == null) return;
+        if (screen == Page.ConfirmErase)
+        {
+            Mid(171,263,1258,"DELETE ONLINE RUNS?",46,Amber,bold);
+            Mid(171,349,1258,uploads.Destination,22,Sky,mono);
+            Mid(171,413,1258,"Stop sharing and delete uploads linked to this playtest ID. This cannot be undone.",24,Milk);
+            Mid(171,459,1258,"Your local history and save stay intact. Offline deletion retries while the game is open.",22,Pale);
+            Button(402,555,370,75,"CANCEL",Cmd.Menu,size:25);
+            Button(828,555,370,75,"STOP AND DELETE",Cmd.ConfirmErase,color:Red,size:25);
+            return;
+        }
+        Bevel(new(110,193,1370,134),Case);
+        Lamp(146,233,Sky,uploads.Enabled,9);
+        Text(178,216,uploads.Status,25,Milk,1275,bold);
+        string address = uploads.Destination;
+        // Keep the full receiving host visible, including the effective suffix.
+        for (int i = 0; i < address.Length; i += 102)
+            Text(145,253 + 21*(i/102),address.Substring(i,Math.Min(102,address.Length-i)),18,Sky,1297,mono);
+
+        void Detail(int y, string heading, string description)
+        {
+            Text(121,y,heading,23,Milk,295,bold);
+            Wrap(460,y,981,description,21,Pale);
+        }
+        Detail(361,"YOUR CHOICE","Help balance the game by sharing new runs with the developer. Playing offline, practice and local recording work without sharing.");
+        Detail(441,"WHAT IS SENT","Build, seed, difficulty, shots, layouts, decisions, time spent and results. A random playtest ID links your runs. No name, account, device ID, diagnostics or old history.");
+        Detail(536,"HOW IT WORKS","Automatic uploads after actions. Up to 20 queued runs retry when connected. Online runs are kept for 90 days. Practice is always excluded.");
+        Detail(618,"YOUR CONTROLS","Stopping clears the queue. Delete removes online runs and resets the playtest ID. Keep this profile until deletion succeeds.");
+        Button(120,727,635,66,uploads.HasConsent?"STOP SHARING":"SHARE NEW RUNS",uploads.HasConsent?Cmd.StopSharing:Cmd.Share,
+            color:uploads.HasConsent?Ivory:Sky,size:23,enabled:uploads.HasConsent || uploads.CanEnable);
+        Button(788,727,692,66,uploads.Deleting?"DELETION PENDING":"DELETE ONLINE RUNS",Cmd.Erase,
+            size:23,enabled:uploads.CanDelete);
     }
 }

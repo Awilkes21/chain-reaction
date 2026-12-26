@@ -20,6 +20,7 @@
     <Compile Include="..\Game\Preferences.cs" Link="Preferences.cs" />
     <Compile Include="..\Game\ShotReel.cs" Link="ShotReel.cs" />
     <Compile Include="..\Game\PlaytestLog.cs" Link="PlaytestLog.cs" />
+    <Compile Include="..\Game\RunUploads.cs" Link="RunUploads.cs" />
   </ItemGroup>
 
   <ItemGroup>

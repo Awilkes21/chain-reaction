@@ -27,7 +27,11 @@ public partial class Machine
         string snapshot = Saves.Encode(live);
         last = live.Fire(selected, partner);
         reel.Capture(snapshot, selected, partner, last);
-        if (!Practicing) playtest?.Shot(live, reel.Clips[^1].Source, selected, partner, last);
+        if (!Practicing)
+        {
+            playtest?.Shot(live, reel.Clips[^1].Source, selected, partner, last);
+            uploads?.Log?.Shot(live, reel.Clips[^1].Source, selected, partner, last);
+        }
         if (live.Shopping) PrepareAdvice();
         picked = false;
         Save();

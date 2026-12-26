@@ -7,8 +7,9 @@ namespace Works;
 // actions on the attached live run. Rewiring is represented by the rack at Fire.
 internal sealed class PlaytestLog
 {
-    readonly string path;
-    readonly Action<string> notify;
+    readonly string path = "";
+    readonly Action<string> notify = _ => { };
+    readonly Action<PlaytestRun>? checkpoint;
     readonly List<PlaytestRun> records = [];
     Run? live;
     PlaytestRun? current;
@@ -17,6 +18,15 @@ internal sealed class PlaytestLog
     bool blocked, enabled, vent;
     public int Count => records.Count;
     public bool Blocked => blocked;
+
+    // The online recorder has its own timeline. It never opens the local log or
+    // sends files previously recorded for manual export.
+    public PlaytestLog(Action<PlaytestRun> checkpoint, PlaytestRun? previous = null)
+    {
+        this.checkpoint = checkpoint;
+        if (previous != null) records.Add(previous);
+        enabled = true;
+    }
 
     public PlaytestLog(string folder, Action<string> notify)
     {
@@ -56,7 +66,7 @@ internal sealed class PlaytestLog
 
     // Resuming the app is not abandonment. A reset, restore of an older save or
     // opt-out gap must not splice a different sequence into a complete sample.
-    static bool Compatible(Run game, PlaytestRun prior)
+    internal static bool Compatible(Run game, PlaytestRun prior)
     {
         var s = game.S;
         if (prior.Seed != s.Seed || prior.Mode != s.Difficulty || prior.Version != ReleaseInfo.Version ||
@@ -208,6 +218,11 @@ internal sealed class PlaytestLog
         else records.Add(next);
         current = next;
         if (records.Count > PlaytestExport.MaxRuns) records.RemoveAt(0);
+        if (checkpoint != null)
+        {
+            checkpoint(next);
+            return;
+        }
         try
         {
             // Bound both disk and import costs, even with unusually long shop sessions.

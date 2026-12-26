@@ -30,14 +30,19 @@ else if (!File.Exists(Path.Combine(Environment.GetFolderPath(Environment.Special
 
 Console.WriteLine($"Chain Reaction v{ReleaseInfo.Version}   {godot}");
 if (args is ["--check"]) return;
-if (args.Length != 0) throw new ArgumentException("Use --check to inspect prerequisites or omit arguments to package.");
+Uri? collector = null;
+if (args is ["--collector", var url] && CollectorOrigin.TryParse(url, out var origin))
+    collector = origin;
+else if (args.Length != 0)
+    throw new ArgumentException("Use --check, --collector <HTTPS origin or HTTP loopback>, or no arguments for an offline package.");
 
 var cache = Directory.CreateDirectory(Path.Combine(root, ".godot"));
 var stage = cache.CreateSubdirectory("pack-" + Guid.NewGuid().ToString("N"));
 var game = stage.CreateSubdirectory("ChainReaction").FullName;
 var data = Path.Combine(game, "data_ChainReaction_windows_x86_64");
 var dist = Directory.CreateDirectory(Path.Combine(root, "dist")).FullName;
-var name = $"ChainReaction-{ReleaseInfo.Version}-win-x64.zip";
+var suffix = collector == null ? "" : collector.IsLoopback ? "-local" : "-online";
+var name = $"ChainReaction-{ReleaseInfo.Version}{suffix}-win-x64.zip";
 var archive = Path.Combine(stage.FullName, name);
 Console.WriteLine($"Staging at {stage.FullName}");
 
@@ -72,8 +77,18 @@ var runtime = config.RootElement.GetProperty("runtimeOptions").GetProperty("incl
 var source = Path.Combine(packages, "microsoft.netcore.app.runtime.win-x64", runtime);
 File.Copy(Path.Combine(source, "LICENSE.TXT"), Path.Combine(game, "DotNet-License.txt"));
 File.Copy(Path.Combine(source, "THIRD-PARTY-NOTICES.TXT"), Path.Combine(game, "DotNet-ThirdParty.txt"));
-File.WriteAllText(Path.Combine(game, "StartHere.txt"),
-    File.ReadAllText("tools/StartHere.txt").Replace("@VERSION@", ReleaseInfo.Version));
+var sharing = "This build has no online collector configured.";
+if (collector != null)
+{
+    File.WriteAllText(Path.Combine(game, "telemetry-url.txt"), collector.AbsoluteUri);
+    sharing = $"Optional online playtests send new runs to {collector.AbsoluteUri}\r\n" +
+        "Choose Playtest Data, Online Sharing, then Share New Runs to opt in.\r\n" +
+        "Use the same screen to stop or delete online runs. A random ID links\r\n" +
+        "uploads for up to 90 days after each run's most recent update.";
+    if (collector.IsLoopback) sharing += "\r\nLocal test only. The collector must run on this PC.";
+}
+File.WriteAllText(Path.Combine(game, "StartHere.txt"), File.ReadAllText("tools/StartHere.txt")
+    .Replace("@VERSION@", ReleaseInfo.Version).Replace("@SHARING@", sharing));
 
 foreach (var file in new[] { "ChainReaction.exe", "ChainReaction.pck", "Godot-Notices.txt", @"data_ChainReaction_windows_x86_64\coreclr.dll" })
     if (new FileInfo(Path.Combine(game, file)) is not { Exists: true, Length: > 0 })
@@ -83,11 +98,14 @@ ZipFile.CreateFromDirectory(game, archive, CompressionLevel.Optimal, true);
 var test = stage.CreateSubdirectory("unpacked").FullName;
 ZipFile.ExtractToDirectory(archive, test);
 var folder = Path.Combine(test, "ChainReaction");
+if (collector != null && File.ReadAllText(Path.Combine(folder, "telemetry-url.txt")) != collector.AbsoluteUri)
+    throw new InvalidDataException("Collector origin changed during packaging.");
 // Exercise the distributed executable. No source project, editor, audio or player save.
 RunHidden(Path.Combine(folder, "ChainReaction.exe"), folder, "audit", "--", "--audit");
 var audit = Path.Combine(stage.FullName, "audit.log");
 var report = File.ReadAllText(audit);
 if (!report.Contains($"Recovery passed. Chain Reaction v{ReleaseInfo.Version}.") ||
+    !report.Contains("Separate online consent, offline queue and deletion verified without connecting.") ||
     !report.Contains("guided practice, route, export and clear verified.") ||
     !report.Contains("Audit passed.") || report.Contains("ERROR:"))
     throw new InvalidDataException("The exported build failed verification. See " + audit);
