@@ -12,22 +12,41 @@ public enum Plan
     Chorus, Echo, Flywheel, Tripwire, Ground, Polarity, Aftershock, Salvage,
     Ramp, Legacy, Return, Dividend
 }
-public enum TestLoad { Normal, Sag, Friction, Limiter, Thermal, Switchback }
+public enum TestLoad { Normal, Sag, Friction, Limiter, Thermal, Switchback,
+    Breaker, Backpressure, PhaseShift, Tax, Resonance, Inspector }
 
-public readonly record struct Cell(int Value, Trait Trait = Trait.Plain)
+public enum Etch { None, Jumper, Buffer, Ghost, Surge, Drain }
+
+public readonly record struct Cell(int Value, Trait Trait = Trait.Plain, Etch Etch = Etch.None, Trait? Bond = null)
 {
-    public bool LinksWith(Cell other) => Math.Abs((long)Value) == Math.Abs((long)other.Value) ||
-        (Trait != Trait.Plain && Trait == other.Trait);
+    public const int FusionCost = 2;
+    internal bool ValidMarks => Enum.IsDefined(Etch) &&
+        (Bond is not Trait t || Enum.IsDefined(t) && Etch == Etch.None && Math.Abs((long)Value) >= 2);
+
+    public bool Has(Trait trait) => Trait == trait || Bond == trait;
+    public bool LinksWith(Cell other)
+    {
+        if (Bond.HasValue || other.Bond.HasValue) return false;
+        var pair = new Feed(this, other);
+        return pair.NormalLink || pair.JumperLink || pair.DrainLink;
+    }
 }
 
 // A compatible pair is one input. The lead cell sets its polarity.
 public readonly record struct Feed(Cell Lead, Cell? Partner = null)
 {
-    public int LinkCost => Partner is Cell other && other.Trait != Lead.Trait ? 3 : 0;
+    public bool Has(Etch etch) => Lead.Etch == etch || Partner?.Etch == etch;
+    public bool NormalLink => Partner is Cell other &&
+        (Math.Abs((long)Lead.Value) == Math.Abs((long)other.Value) || Lead.Trait != Trait.Plain && Lead.Trait == other.Trait);
+    public bool JumperLink => Partner is Cell other && !NormalLink && Has(Etch.Jumper) &&
+        Math.Abs(Math.Abs((long)Lead.Value) - Math.Abs((long)other.Value)) == 1;
+    public bool DrainLink => Partner is Cell other && !NormalLink && Has(Etch.Drain) &&
+        Math.Abs((long)Lead.Value) + Math.Abs((long)other.Value) == 10;
+    public int LinkCost => JumperLink ? 1 : NormalLink && Partner?.Trait != Lead.Trait ? 3 : 0;
     public long Value => Lead.Value + Math.Sign(Lead.Value) * Math.Abs((long)(Partner?.Value ?? 0));
-    public int Count(Trait trait) => (Lead.Trait == trait ? 1 : 0) + (Partner?.Trait == trait ? 1 : 0);
+    public int Count(Trait trait) => (Lead.Trait == trait ? 1 : 0) + ((Lead.Bond ?? Partner?.Trait) == trait ? 1 : 0);
 }
-public sealed record Chip(Part Kind, bool Cross = false, int Hits = 0, long Memory = 0, int JitterId = 0);
+public sealed record Chip(Part Kind, bool Cross = false, int Hits = 0, long Memory = 0, int JitterId = 0, bool Tripped = false);
 public readonly record struct Signal(long Value, Trait Trait, int Generation = 0, Trait? SecondTrait = null)
 {
     public int LiveBonus => (Trait == Trait.Live ? 2 : 0) + (SecondTrait == Trait.Live ? 2 : 0);
@@ -123,6 +142,12 @@ public static class Catalog
 
     public static string Title(this TestLoad load) => load switch
     {
+        TestLoad.Breaker => "Circuit Breaker",
+        TestLoad.Backpressure => "Backpressure",
+        TestLoad.PhaseShift => "Phase Shift",
+        TestLoad.Tax => "Tax Collector",
+        TestLoad.Resonance => "Resonance Lock",
+        TestLoad.Inspector => "The Inspector",
         TestLoad.Sag => "Brownout",
         TestLoad.Friction => "Ratchet",
         TestLoad.Limiter => "Governor",
@@ -133,6 +158,12 @@ public static class Catalog
 
     public static string Describe(this TestLoad load) => load switch
     {
+        TestLoad.Breaker => "Trips the previous job’s busiest part, then the busiest each shot. Ties favor earlier slots. Offline parts pass straight through.",
+        TestLoad.Backpressure => "Spend up to 6E on parts. Each extra unit cuts 10% off this shot, up to 40%. Exceeding budget lowers it to 4E until you stay within it.",
+        TestLoad.PhaseShift => "The boosted outlet alternates B, A, B. It pays 125%. The other outlet pays 60%. Cross a wire to aim your best pulse.",
+        TestLoad.Tax => "Bank 40% of shots one and two. Score from the other inlet to collect the bank. The final shot pays in full.",
+        TestLoad.Resonance => "Open with a non-Plain lead for full credit. Then change the lead trait for 125%. A Plain opener or repeat earns 60%.",
+        TestLoad.Inspector => "Score on both outlets during the round to pass 60% of quota. The shot that earns the second stamp counts in full.",
         TestLoad.Sag => "Start 2 energy short. Finish at zero energy to restore full power for the next shot.",
         TestLoad.Friction => "Repeat hits cost 1 extra. The first working socket costs 2 more on its first hit next shot. Move the part to dodge.",
         TestLoad.Thermal => "Parts that worked on an earlier shot cost 1 extra energy per hit. Heat follows the part. Swap in cool spares.",

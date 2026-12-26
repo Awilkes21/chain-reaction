@@ -381,7 +381,8 @@ public class GridTests
     public void InvalidCoreAndSocketMetadataAreRejected()
     {
         var s = new Shot(new Chip?[12], new(5));
-        Assert.Throws<ArgumentException>(() => Engine.Run(s with { Cores = (Core)64 }));
+        Assert.Throws<ArgumentException>(() => Engine.Run(s with { Cores = (Core)4096 }));
+        Assert.Throws<ArgumentException>(() => Engine.Run(s with { Cores = Core.Coupler | Core.Latch }));
         Assert.Throws<ArgumentException>(() => Engine.Run(s with { HotSlot = 12 }));
         Assert.Throws<ArgumentException>(() => Engine.Run(s with { DeckSize = 4 }));
     }

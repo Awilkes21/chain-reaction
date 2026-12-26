@@ -25,9 +25,11 @@ internal static class ShopFeatures
             new Feature($"part.{p}", g => Owns(g.S.Rack, p) ? 1 : 0)),
         .. Enum.GetValues<Plan>().Select(p =>
             new Feature($"plan.{p}", g => g.S.Plans.Contains(p) ? 1 : 0)),
-        .. Enum.GetValues<Core>().Where(c => c != Core.None).Select(c =>
+        // Published checkpoints have six core inputs and follow standard wiring.
+        .. Enum.GetValues<Core>().Where(c => (c & CoreInfo.Standard) != 0).Select(c =>
             new Feature($"core.{c}", g => (g.Cores & c) != 0 ? 1 : 0)),
-        .. Enum.GetValues<TestLoad>().Where(b => b != TestLoad.Normal).Select(b =>
+        // Preserve the published feature order. New encounters have no learned flag.
+        .. new[] { TestLoad.Sag, TestLoad.Friction, TestLoad.Limiter, TestLoad.Thermal, TestLoad.Switchback }.Select(b =>
             new Feature($"boss.{b}", g => Ahead(g, b) ? 1 : 0))
     ];
 

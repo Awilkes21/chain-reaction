@@ -24,7 +24,7 @@ public class DifficultyTests
     public void SeededVariantsDoNotConsumeMapOrShopRandomness()
     {
         var variants = new HashSet<(TestLoad, TestLoad)>();
-        for (uint seed = 1; seed <= 80; seed++)
+        for (uint seed = 1; seed <= 250; seed++)
         {
             var a = new PowerGrid(seed);
             var b = new PowerGrid(seed, difficulty: Difficulty.Standard);
@@ -36,7 +36,7 @@ public class DifficultyTests
             Assert.Equal(TestLoad.Friction, a.At(5, 1)!.Round.Load);
             Assert.Equal(TestLoad.Limiter, a.At(8, 1)!.Round.Load);
         }
-        Assert.Equal(4, variants.Count);
+        Assert.Equal(25, variants.Count);
         var classic = At(3, Difficulty.Classic);
         foreach (var difficulty in Enum.GetValues<Difficulty>())
         {

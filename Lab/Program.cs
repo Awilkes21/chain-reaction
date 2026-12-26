@@ -13,7 +13,7 @@ if (args.Length > 0 && args[0] is "train" or "resume" or "evaluate" or "fit" or 
 }
 
 const string modelUsage = "For trace, study or pressure, use evolved --model <checkpoint>, contextual --model <fitted-model> or reinforced --model <route-model> before any final difficulty flag. Mixed comparisons use the parent policies from the supplied model.";
-if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes" or "forks" or "openings" or "exposure" or "pressure" or "isolate" or "study"))
+if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes" or "forks" or "openings" or "exposure" or "pressure" or "isolate" or "study" or "kits" or "wiring" or "workshop" or "bosses"))
 {
     if (args.Length > 0 && args[0] is not ("--help" or "-h" or "help"))
     {
@@ -25,6 +25,10 @@ if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" 
         Lab study [count] [first seed] [profiles ...] [--model file] [difficulty]
         Lab pressure [count] [first seed] [profiles ...] [--model file]
         Lab isolate [count] [first seed] [difficulty]
+        Lab kits [count] [first seed] [difficulty] (default Standard)
+        Lab wiring [count] [first seed] [--kits] [difficulty] (default Redline)
+        Lab workshop [count] [first seed] [difficulty] (default Redline)
+        Lab bosses [count] [first seed] [difficulty] (default Redline)
 
         Profiles: {string.Join(", ", Study.Players)}
         Study policies: {string.Join(", ", Study.Policies)}
@@ -44,12 +48,19 @@ if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" 
 }
 bool traceMode = args[0] == "trace";
 bool isolate = args[0] == "isolate";
-Difficulty difficulty = isolate ? Difficulty.Redline : Difficulty.Classic;
-if ((traceMode || isolate || args[0] == "study") && args[^1] is "--standard" or "--overtime" or "--redline" or "--classic")
+bool kits = args[0] == "kits";
+bool wiring = args[0] == "wiring";
+bool workshop = args[0] == "workshop";
+bool bosses = args[0] == "bosses";
+bool experiment = isolate || wiring || workshop || bosses;
+Difficulty difficulty = kits ? Difficulty.Standard : experiment ? Difficulty.Redline : Difficulty.Classic;
+if ((traceMode || kits || experiment || args[0] == "study") && args[^1] is "--standard" or "--overtime" or "--redline" or "--classic")
 {
     difficulty = Enum.Parse<Difficulty>(args[^1][2..], true);
     args = args[..^1];
 }
+bool includeKits = wiring && args[^1] == "--kits";
+if (includeKits) args = args[..^1];
 Weights? champion = null;
 ContextModel? context = null;
 ReinforcedModel? reinforced = null;
@@ -81,9 +92,9 @@ if (model >= 0 || args.Any(NeedsModel))
     }
     args = args[..model];
 }
-if (isolate && args.Length > 3)
+if ((kits || experiment) && args.Length > 3)
 {
-    Console.Error.WriteLine("Isolate accepts a count, a seed and an optional --classic, --standard, --overtime or --redline.");
+    Console.Error.WriteLine($"{args[0]} accepts a count, a seed and an optional --classic, --standard, --overtime or --redline.");
     Environment.ExitCode = 2;
     return;
 }
@@ -112,6 +123,10 @@ if (!traceMode && (ulong)start + (uint)n > (ulong)uint.MaxValue + 1)
 }
 var clock = Stopwatch.StartNew();
 if (isolate) Isolation.Compare(n, start, difficulty);
+else if (kits) KitStudy.Compare(n, start, difficulty);
+else if (wiring) WiringStudy.Compare(n, start, difficulty, includeKits);
+else if (workshop) DeckStudy.Compare(n, start, difficulty);
+else if (bosses) BossStudy.Compare(n, start, difficulty);
 else if (args[0] == "pressure") Pressure.Compare(n, start, args.Length > 3 ? args[3..] : [], champion, context, reinforced);
 else if (args[0] == "study")
 {
@@ -251,7 +266,8 @@ static void Sweep(int n, uint seed)
             d.Next(), plans[..d.Pick(8)], load,
             Partner: d.Pick(2) == 0 ? null : new Cell(second == Trait.Inverse ? -Math.Abs(value) : Math.Abs(value), second),
             Cores: cores, DeckSize: 5 + d.Pick(20), HotSlot: load == TestLoad.Friction ? d.Pick(12) : null,
-            BypassLimiter: load == TestLoad.Limiter && d.Pick(2) == 0, NeedMultiple: load == TestLoad.Switchback && d.Pick(2) == 0);
+            BypassLimiter: load == TestLoad.Limiter && d.Pick(2) == 0, NeedMultiple: load == TestLoad.Switchback && d.Pick(2) == 0,
+            Quota: Run.Rounds[^1].Quota);
         if (load == TestLoad.Thermal)
             for (int j = 0; j < board.Length; j++) if (d.Pick(2) == 0) board[j] = board[j]! with { Hits = 1 };
         var r = Engine.Run(s);

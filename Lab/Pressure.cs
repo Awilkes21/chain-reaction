@@ -4,7 +4,8 @@ internal static class Pressure
 {
     internal static readonly string[] Profiles = ["rookie", "standard", "deep", "adaptive", "builder", "planner", "expert"];
     // Rows are written in seed order, regardless of the worker that finishes first.
-    internal readonly record struct RoundData(int Shots, bool Clear, bool Order, long First, int Quota, int Cash, TestLoad Boss, bool Adapted);
+    internal readonly record struct RoundData(int Shots, bool Clear, bool Order, long First, int Quota, int Cash,
+        TestLoad Boss, bool Adapted, bool Eligible = false);
     internal sealed record Sample(RoundData[] Rounds, bool Win, long Peak);
 
     internal static Sample Play(uint seed, string profile, Difficulty mode, Weights? champion = null,
@@ -14,18 +15,19 @@ internal static class Pressure
         var study = new Study(profile, champion, context, reinforced);
         study.Begin();
         RoundData[] rows = new RoundData[Run.Rounds.Length];
+        // Preserve assignments even for runs eliminated before reaching a boss.
+        foreach (var site in game.Grid.Stations.Where(site => site.Site == Site.Boss))
+            rows[site.Index] = rows[site.Index] with { Boss = site.Round.Load };
+        Result? previous = null;
         var end = Simulation.Play(seed, "bench", false, (g, shot) =>
         {
             var s = g.S;
             var prior = rows[s.Index];
-            bool adapted = prior.Adapted || g.Round.Load switch
-            {
-                TestLoad.Limiter => shot.Events.Any(e => e.Kind == ActionKind.Boss && e.Slot < 0),
-                TestLoad.Switchback => s.Used > 1 && !shot.Events.Any(e => e.Kind == ActionKind.Boss),
-                _ => false
-            };
+            bool? signal = BossStudy.Response(g.Round.Load, s.Used, s.Used == 1 ? null : previous, shot);
             rows[s.Index] = new(s.Used, g.Shopping || s.Phase == Phase.Won, s.Filled,
-                s.Used == 1 ? shot.Score : prior.First, g.Round.Quota, s.Cash, g.Round.Load, adapted);
+                s.Used == 1 ? shot.Score : prior.First, g.Round.Quota, s.Cash, g.Round.Load,
+                prior.Adapted || signal == true, prior.Eligible || signal.HasValue);
+            previous = shot;
         }, study, game);
         if (end.Playing || end.Shopping || end.S.Fired != rows.Sum(x => x.Shots)) throw new InvalidOperationException("Incomplete trial");
         return new(rows, end.S.Phase == Phase.Won, end.S.Best);
@@ -73,9 +75,9 @@ internal static class Pressure
                     int m = entrants.Length;
                     string ratios = m == 0 ? "-" : $"{first[m / 10]:0.00}/{first[m / 2]:0.00}/{first[m * 9 / 10]:0.00}";
                     Console.WriteLine($" R{j + 1} n={m} fail={entrants.Count(r => !r.Clear)} one={entrants.Count(r => r.Shots == 1 && r.Clear)} orders={entrants.Count(r => r.Order && r.Clear)} first={ratios} cash={entrants.Where(r => r.Clear).Select(r => r.Cash).DefaultIfEmpty().Average():0.00}");
-                    if (j is 5 or 8)
+                    if (j is 2 or 5 or 8)
                         foreach (var group in entrants.GroupBy(r => r.Boss).OrderBy(b => b.Key))
-                            Console.WriteLine($" {group.Key} n={group.Count()} fail={group.Count(r => !r.Clear)} one={group.Count(r => r.Shots == 1 && r.Clear)} adapted={group.Count(r => r.Adapted)}");
+                            Console.WriteLine($" {group.Key} n={group.Count()} fail={group.Count(r => !r.Clear)} one={group.Count(r => r.Shots == 1 && r.Clear)} adapted={group.Count(r => r.Adapted)}/{group.Count(r => r.Eligible)}");
                 }
             }
         }

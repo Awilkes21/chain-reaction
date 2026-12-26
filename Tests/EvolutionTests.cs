@@ -40,8 +40,8 @@ public class EvolutionTests
         {
             var first = Path.Combine(dir.FullName, "checkpoint.json");
             var second = Path.Combine(dir.FullName, "control.json");
-            // This small fixture promotes a challenger on the speed tie-break.
-            var initial = Fresh(3);
+            // This small fixture promotes a challenger under the expanded boss roster.
+            var initial = Fresh(9);
             var control = Evolution.Train(initial, 2, 1);
             control.Save(second, false);
             var mid = Evolution.Train(initial, 1, 2);

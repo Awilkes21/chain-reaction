@@ -3,12 +3,13 @@ using static Circuit.Part;
 
 internal static class Simulation
 {
-    internal static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure = null, Study? study = null, Run? game = null)
+    internal static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure = null, Study? study = null,
+        Run? game = null, Action<Run, int, int?, int?>? beforeShot = null, Action<Run>? afterShopping = null)
     {
         var g = game ?? new Run(seed);
         if (study?.Level is Skill level)
             return Pilot.Finish(g, level, study, measure, trace, weights: study.Model,
-                purchase: study.PurchasePolicy, route: study.RoutePolicy);
+                purchase: study.PurchasePolicy, route: study.RoutePolicy, beforeShot: beforeShot, afterShopping: afterShopping);
         var d = new Circuit.Dice(seed + 4096);
         var s = g.S;
         // Fork comparisons start with both spares on the bench and use identical feed search.
@@ -42,6 +43,13 @@ internal static class Simulation
                         value = r.Score;
                     }
                 }
+                // The local swap search never changes the inlet. Give it one
+                // explicit comparison when changing lanes would recover a bank.
+                if (s.BossState.Bank > 0 && best.Track == s.BossState.Inlet)
+                {
+                    var alternate = Tactics.Mirror(best);
+                    if (g.Preview(choice, alternate).Score > value) best = alternate;
+                }
                 if (!g.Edit(best)) throw new Exception(g.Error);
             }
             int index = Enumerable.Range(0, s.Hand.Count).MaxBy(i => g.Preview(i).Score);
@@ -64,6 +72,7 @@ internal static class Simulation
             if (trace && partner is int link) Console.WriteLine($"Link with {s.Hand[link]}");
             if (trace) Console.WriteLine($"\nRound {s.Index + 1} / shot {s.Used + 1}  {s.Hand[index]}   {string.Join(" ", s.Rack.Board.Select(c => c == null ? "." : c.Kind + (c.Cross ? "/" : "")))}");
             study?.BeforeShot(g, index, partner);
+            beforeShot?.Invoke(g, index, partner, null);
             var result = g.Fire(index, partner);
             study?.AfterShot(g, result);
             measure?.Invoke(g, result);
@@ -152,6 +161,7 @@ internal static class Simulation
                         study?.Stock(g);
                     }
                 }
+                afterShopping?.Invoke(g);
                 study?.Leave(g);
                 if (!g.Next(destination.Lane)) throw new Exception(g.Error);
             }

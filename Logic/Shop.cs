@@ -24,10 +24,13 @@ public static class Shop
         var traits = Enum.GetValues<Trait>().Where(t => t != Trait.Plain && t != first.Trait).ToList();
         dice.Shuffle(traits);
         static Cell Make(int value, Trait trait) => new(trait == Trait.Inverse ? -value : value, trait);
-        int magnitude = Math.Abs(deck[dice.Pick(deck.Count)].Value);
+        // A bond can supply neither a numeric match nor a matching trait.
+        var targets = deck.Where(c => c.Bond == null).ToArray();
+        if (targets.Length == 0) targets = [first];
+        int magnitude = Math.Abs(targets[dice.Pick(targets.Length)].Value);
         var match = Make(magnitude, traits[0]);
-        var familiar = traits.Skip(1).FirstOrDefault(t => deck.Any(c => c.Trait == t), traits[1]);
-        var third = Make(deck.Any(c => c.Trait == familiar) ? 4 + dice.Pick(6) : magnitude, familiar);
+        var familiar = traits.Skip(1).FirstOrDefault(t => targets.Any(c => c.Trait == t), traits[1]);
+        var third = Make(targets.Any(c => c.Trait == familiar) ? 4 + dice.Pick(6) : magnitude, familiar);
         return [first, match, third];
     }
 
@@ -79,7 +82,11 @@ public static class Deck
     }
 
     public static Cell Splice(Cell original, Trait trait) =>
-        new((trait == Trait.Inverse ? -1 : 1) * Math.Max(1, Math.Abs(original.Value) - 2), trait);
+        original with
+        {
+            Value = (trait == Trait.Inverse ? -1 : 1) * Math.Max(original.Bond.HasValue ? 2 : 1, Math.Abs(original.Value) - 2),
+            Trait = trait
+        };
 
     public static int ThinBonus(int count) => Math.Clamp(10 - count, 0, 4);
     public static int Pairs(IReadOnlyList<Cell> cells)
@@ -91,7 +98,7 @@ public static class Deck
     }
 
     public static Cell Boost(Cell cell) => cell with { Value = Math.Sign(cell.Value) * Math.Min(30, Math.Abs(cell.Value) + 3) };
-    public static Cell Charge(Cell cell) => new(Math.Abs(cell.Value), Trait.Charged);
+    public static Cell Charge(Cell cell) => cell with { Value = Math.Abs(cell.Value), Trait = Trait.Charged };
 
     public static int Links(IReadOnlyList<Cell> cells, Cell candidate, int ignore = -1)
     {
@@ -101,6 +108,6 @@ public static class Deck
         return n;
     }
 
-    public static bool Valid(Cell cell) => Enum.IsDefined(cell.Trait) &&
+    public static bool Valid(Cell cell) => cell.ValidMarks && Enum.IsDefined(cell.Trait) &&
         Math.Abs((long)cell.Value) is >= 1 and <= 30 && (cell.Value < 0) == (cell.Trait == Trait.Inverse);
 }

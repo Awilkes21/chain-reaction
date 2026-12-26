@@ -41,7 +41,7 @@ internal static class Tactics
                 var pay = game.ForecastPayout(shot, input.Lead, input.Partner);
                 long cash = pay.Total + shot.Cash;
                 return 1_000_000_000_000L + cash * 10_000_000L -
-                    1_000_000L * shot.Events.Count(e => e.Kind == ActionKind.Burn) + Math.Min(shot.Score, 999_999);
+                    1_000_000L * shot.Events.Count(e => e.Kind == ActionKind.Burn && shot.Board[e.Slot] == null) + Math.Min(shot.Score, 999_999);
             }
             if (s.Used == Run.Shots - 1) return shot.Score * 100;
             long value = 100 * shot.Score;
@@ -86,9 +86,13 @@ internal static class Tactics
         int iterations = skill switch { Skill.Builder => 28, Skill.Planner => 100, _ => 370 };
         if (rewire && slots.Length != 0)
         {
+            bool directional = game.Round.Load is TestLoad.PhaseShift or TestLoad.Tax or TestLoad.Inspector;
             for (int pass = 0; pass < iterations; pass++)
             {
-                if (pass > 0 && pass % 35 == 0) All(best!.Rack);
+                // Reuse every other scheduled rescan to try the same chain from
+                // the other inlet. No extra probes, and no edits under a lock.
+                if (pass > 0 && pass % 35 == 0)
+                    All(directional && pass % 70 != 0 ? Mirror(best!.Rack) : best!.Rack);
                 int i = pass % 4 == 0 ? random.Pick(feeds.Length) :
                     pass % 4 == 1 ? pass / 4 % feeds.Length : Array.IndexOf(feeds, best!.Input);
                 var parent = pass % 5 == 0 ? best!.Rack : leaders[i]!.Rack;
@@ -133,6 +137,14 @@ internal static class Tactics
         return best! with { Probes = probes };
     }
 
+    internal static Layout Mirror(Layout rack)
+    {
+        var board = (Chip?[])rack.Board.Clone();
+        for (int i = 0; i < board.Length; i += 2)
+            (board[i], board[i + 1]) = (board[i + 1], board[i]);
+        return rack with { Board = board, Track = 1 - rack.Track };
+    }
+
     static Layout Change(Layout rack, ref Circuit.Dice random)
     {
         int a = random.Pick(20);
@@ -172,6 +184,10 @@ internal static class Tactics
         var owned = g.S.Rack.Board.Concat(g.S.Rack.Bench).OfType<Chip>().ToArray();
         for (int style = 0; style < 3; style++)
         {
+            // Try the expensive guaranteed multiplier on one template only.
+            // Follow its crossed signal with the rest of the chain.
+            bool CrossJitter(Chip c) => style == 2 && c.Kind == Part.Dice &&
+                (g.S.Mods & Mod.Overclock) != 0 && Catalog.JitterRoll(g.ShotSeed, c.JitterId) < 3;
             // A positive line, a parallel line and a polarity / storage line.
             int Rank(Chip c) => c.Kind switch
             {
@@ -183,7 +199,7 @@ internal static class Tactics
                 Turbine => 5,
                 Dynamo when style == 2 => 6,
                 Gate or Gain => 7,
-                Part.Dice when Catalog.JitterRoll(g.ShotSeed, c.JitterId) >= 2 => 8,
+                Part.Dice when CrossJitter(c) || Catalog.JitterRoll(g.ShotSeed, c.JitterId) >= 2 => 8,
                 Fork when style == 1 => 9,
                 Fuse when style == 2 => 10,
                 Vault or Delay => 11,
@@ -195,9 +211,11 @@ internal static class Tactics
             int pos = 0;
             while (pos < 12 && parts.Count > 0 && Rank(parts[0]) < 30)
             {
-                board[pos] = parts[0] with { Cross = false };
+                bool cross = CrossJitter(parts[0]);
+                board[pos] = parts[0] with { Cross = cross };
                 parts.RemoveAt(0);
                 pos += 2;
+                if (cross) pos ^= 1;
             }
             int fork = Array.FindIndex(board, c => c?.Kind == Fork);
             if (style == 1)
@@ -259,8 +277,21 @@ internal static class Tactics
             if (i == pick.Partner && result.Kept != HeldCell.Partner) continue;
             hand.Add(s.Hand[i]);
         }
-        if (result.Kept != HeldCell.Lead && s.Pile.Count > 0) hand.Add(s.Pile[0]);
-        var rack = action.Rack with { Board = result.Board };
+        if ((result.Kept != HeldCell.Lead || pick.Partner.HasValue) && s.Pile.Count > 0) hand.Add(s.Pile[0]);
+        var rack = action.Rack.AfterShot(result);
+        var load = g.Round.Load;
+        // Project a legal lane swap only when the observed shot points to it.
+        // Real play still searches from scratch after firing.
+        bool reverse = load switch
+        {
+            TestLoad.Tax => result.NextBoss.Bank > 0 && result.NextBoss.Inlet == rack.Track,
+            TestLoad.Inspector => result.NextBoss.Tracks is 1 or 2,
+            TestLoad.PhaseShift => result.Events.Where(e => e.Kind == ActionKind.Output)
+                .OrderByDescending(e => e.Points).FirstOrDefault() is { Points: > 0 } output &&
+                output.Slot % 2 != s.Used % 2,
+            _ => false
+        };
+        if (reverse && trial != ExpertTrial.LockWiring) rack = Mirror(rack);
         var alternatives = new List<Layout> { rack };
         int loaded = Array.FindIndex(rack.Board, c => c is { Kind: Vault or Delay, Memory: > 0 });
         if (loaded >= 0 && trial != ExpertTrial.LockWiring) alternatives.Add(Insert(rack, loaded, rack.Track));
@@ -270,7 +301,6 @@ internal static class Tactics
                    - (g.Round.Load == TestLoad.Sag && result.Energy != 0 ? 2 : 0);
         var plans = s.Plans.ToArray();
         var cores = g.Cores;
-        var load = g.Round.Load;
         var nextInputs = Inputs(hand).Where(p => trial != ExpertTrial.Singles || p.Partner == null).ToArray();
         int samples = skill == Skill.Expert && rack.Board.Any(c => c?.Kind == Part.Dice) ? 3 : 1;
         long total = 0;
@@ -282,7 +312,9 @@ internal static class Tactics
                 {
                     bool bypass = load == TestLoad.Limiter && (result.Outputs == 1 && result.Energy >= 5 || pick.Partner.HasValue != input.Partner.HasValue);
                     var next = new Shot(layout.Board, hand[input.Lead], layout.Track, energy, 1234 + sample, plans, load,
-                        input.Partner is int i ? hand[i] : null, cores, s.Cells.Count, hot, bypass, NeedMultiple: result.Outputs == 1);
+                        input.Partner is int i ? hand[i] : null, cores, s.Cells.Count, hot, bypass, NeedMultiple: result.Outputs == 1,
+                        Mods: s.Mods, BossState: result.NextBoss, ShotIndex: s.Used + 1,
+                        Quota: g.Round.Quota, RoundPoints: s.Points + result.Score);
                     probes++;
                     best = Math.Max(best, Engine.Run(next).Score);
                 }

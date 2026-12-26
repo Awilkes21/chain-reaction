@@ -1,7 +1,11 @@
 namespace Circuit;
 
 [Flags]
-public enum Core { None = 0, ThinFilm = 1, Coupler = 2, Mirror = 4, Crossover = 8, Flyback = 16, WarmStart = 32 }
+public enum Core
+{
+    None = 0, ThinFilm = 1, Coupler = 2, Mirror = 4, Crossover = 8, Flyback = 16, WarmStart = 32,
+    Tandem = 64, Latch = 128, Polarizer = 256, Bridge = 512, Exciter = 1024, Cascade = 2048
+}
 public enum Site { Intake, Reclaimer, Foundry, Archive, Overload, Core, Boss }
 
 public sealed record Station(int Index, int Lane, Site Site, Core Core = Core.None)
@@ -36,6 +40,16 @@ public sealed record Station(int Index, int Lane, Site Site, Core Core = Core.No
 
 public static class CoreInfo
 {
+    // Each station has two mutually exclusive circuits, six bits apart.
+    public const Core Standard = Core.ThinFilm | Core.Coupler | Core.Mirror | Core.Crossover | Core.Flyback | Core.WarmStart;
+    private const int Offset = 6;
+    private const Core Alternatives = (Core)((int)Standard << Offset);
+    public static Core Alternate(this Core c) => (c & ~Standard) == 0
+        ? (Core)((int)c << Offset) : throw new ArgumentOutOfRangeException(nameof(c));
+
+    public static bool Valid(Core cores) => (cores & ~(Standard | Alternatives)) == 0 &&
+        (cores & (cores & Standard).Alternate()) == 0;
+
     public static string Title(this Core c) => c switch
     {
         Core.ThinFilm => "Thin film",
@@ -50,6 +64,12 @@ public static class CoreInfo
         Core.Crossover => "The first working cross-wired part adds 5 and turns the original signal into a copy. Try Relay or Return Path.",
         Core.Flyback => "Once per shot, supply the exact energy a part needs when it would otherwise run dry.",
         Core.WarmStart => "Each hit adds 3 more if the part worked on a previous shot this round. Memory follows the part when you move it.",
+        Core.Tandem => "A single cell of magnitude 1–5 launches a full copy behind the original on the same track. Try Relay or Bus.",
+        Core.Latch => "Link to keep the lead cell and draw for the partner. Normal fees apply. Return path keeps the partner instead.",
+        Core.Polarizer => "On install, turn the largest Plain cell Inverse. A negative lead launches the whole input at positive ×3.",
+        Core.Bridge => "The first working crossed part each shot also sends half its result straight ahead. Both tracks stay live.",
+        Core.Exciter => "The first Dynamo to fire each shot supplies 6E and leaves the signal intact. Put it before Turbine or Gain.",
+        Core.Cascade => "Once per shot, the first socket hit twice doubles its second result before Live. Try two arrivals or Echo.",
         _ => throw new ArgumentOutOfRangeException(nameof(c))
     };
 }
@@ -66,7 +86,12 @@ public sealed class PowerGrid
     public const int ContractBonus = 8;
     private static readonly int[] OldQuotas = [65, 120, 150, 235, 340, 470, 660, 900, 1150];
 
-    public PowerGrid(uint seed, int legacyCount = 0, bool originalOverload = false, Difficulty difficulty = Difficulty.Classic)
+    // Order is part of the seeded ruleset. Each roster uses one independent draw per stage.
+    private static readonly TestLoad[] Middle = [TestLoad.Breaker, TestLoad.Friction, TestLoad.Backpressure, TestLoad.Thermal, TestLoad.PhaseShift];
+    private static readonly TestLoad[] Final = [TestLoad.Tax, TestLoad.Limiter, TestLoad.Resonance, TestLoad.Switchback, TestLoad.Inspector];
+
+    public PowerGrid(uint seed, int legacyCount = 0, bool originalOverload = false, Difficulty difficulty = Difficulty.Classic,
+        bool expandedBosses = true)
     {
         if (!Enum.IsDefined(difficulty)) throw new ArgumentOutOfRangeException(nameof(difficulty));
         var dice = new Dice(seed ^ 0xe1ec7a13u);
@@ -79,8 +104,12 @@ public sealed class PowerGrid
                 int basis = Schedules.Quota(difficulty, node.Index);
                 int quota = node.Site == Site.Overload ? (basis * 130 + 99) / 100 : basis;
                 var load = node.Round.Load;
-                if (node.Site == Site.Boss && bosses.Pick(2) == 1)
-                    load = node.Index == 5 ? TestLoad.Thermal : TestLoad.Switchback;
+                if (node.Site == Site.Boss)
+                {
+                    var pool = node.Index == 5 ? Middle : Final;
+                    if (expandedBosses) load = pool[bosses.Pick(pool.Length)];
+                    else if (bosses.Pick(2) == 1) load = node.Index == 5 ? TestLoad.Thermal : TestLoad.Switchback;
+                }
                 node = node with { BaseQuota = basis, Round = node.Round with { Quota = quota, Load = load } };
             }
             if (node.Index < legacyCount && node.Site != Site.Overload)
@@ -110,26 +139,33 @@ public sealed class PowerGrid
         }
     }
 
-    public static bool Connects(Station from, Station to) =>
-        to.Index == from.Index + 1 && (from.Site != Site.Core ||
-            (from.Lane == 1 ? to.Lane != 1 : Math.Abs(to.Lane - from.Lane) <= 1));
+    // Each core has two ordinary traces. Hardwiring switches to the one unused trace.
+    public static bool Connects(Station from, Station to, bool hardwire = false)
+    {
+        if (to.Index != from.Index + 1) return false;
+        if (from.Site != Site.Core) return !hardwire;
+        return hardwire == (to.Lane == 2 - from.Lane);
+    }
 
-    public IEnumerable<Station> Exits(Station from) => Stations.Where(to => Connects(from, to));
+    public IEnumerable<Station> Exits(Station from, bool hardwire = false) =>
+        Stations.Where(to => Connects(from, to, hardwire));
 
-    public Station DefaultExit(Station from) => Exits(from)
+    public Station DefaultExit(Station from, bool hardwire = false) => Exits(from, hardwire)
         .OrderBy(s => s.Site == Site.Overload).ThenBy(s => s.Lane != 1).First();
 
-    public bool Valid(IReadOnlyList<int> path)
+    public bool Valid(IReadOnlyList<int> path, Core hardwired = Core.None, int gridStart = 0)
     {
         if (path.Count is < 1 || path.Count > Run.Rounds.Length) return false;
+        Core available = Core.None;
         Station? previous = null;
         for (int i = 0; i < path.Count; i++)
         {
             var s = At(i, path[i]);
-            if (s == null || (previous != null && !Connects(previous, s))) return false;
+            if (s == null || (previous != null && !Connects(previous, s, (hardwired & previous.Core) != 0))) return false;
+            if (i >= gridStart) available |= s.Core;
             previous = s;
         }
-        return true;
+        return (hardwired & ~available) == 0;
     }
 }
 

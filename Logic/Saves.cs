@@ -23,6 +23,7 @@ public static class Saves
             s.Points < 0 || s.Total < s.Points || s.Total > 10_000_000_000_000 ||
             s.Cells.Count is < Run.HandSize or > Shop.MaxDeck || s.Pile.Count > Shop.MaxDeck ||
             s.Stock.Length != (s.Phase == Phase.Shopping ? 6 : 0) ||
+            (s.PressUsed && s.Phase != Phase.Shopping) ||
             ((s.SpliceReady || s.Primed != null) && (s.Phase != Phase.Shopping || !Run.SpliceShop(s.Index))) ||
             (s.Primed is int pin && (s.SpliceReady || (uint)pin >= s.Cells.Count)) ||
             (s.SpliceReady && s.Stock[5]?.Cell == null) ||
@@ -47,9 +48,11 @@ public static class Saves
         return run;
     }
 
-    public static void Write(Run run, string path)
+    public static void Write(Run run, string path) => WriteEncoded(Encode(run), path);
+
+    public static void WriteEncoded(string json, string path)
     {
-        File.WriteAllText(path + ".tmp", Encode(run));
+        File.WriteAllText(path + ".tmp", json);
         File.Move(path + ".tmp", path, true);
     }
 }

@@ -26,7 +26,12 @@ public class ContextProfileTests
                     matches.Add(choice);
                 return model.Choose(choice, log);
             }
-            Trial.Play(seed, model.Parent.Mode, model.Champion, Record);
+            // Replay these published training examples with their original boss roster.
+            var original = new Run(seed, model.Parent.Mode);
+            original.S.ExpandedBosses = false;
+            var study = new Study("expert");
+            study.Begin();
+            Pilot.Finish(Saves.Decode(Saves.Encode(original)), Skill.Expert, study, weights: model.Champion, purchase: Record);
             return Assert.Single(matches);
         }
         var first = Find(25_000_002);

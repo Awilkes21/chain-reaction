@@ -31,7 +31,7 @@ public sealed record Round(int Quota, Order Order, TestLoad Load = TestLoad.Norm
         Order.Big => r.Events.Any(e => e.Kind == ActionKind.Output && e.Points >= 100),
         Order.Exact => r.Energy == 0,
         Order.Dual => r.Outputs >= 4 || r.Outputs == 1 && r.Events.Any(e => e.Kind == ActionKind.Output && e.Points >= 200),
-        Order.Risk when cell.Trait == Trait.Inverse => true,
+        Order.Risk when cell.Has(Trait.Inverse) => true,
         Order.Mixed or Order.Risk => r.Events.Any(e => e.Kind == ActionKind.Link && e.Cell is Cell partner && partner.Trait != cell.Trait),
         _ => throw new ArgumentOutOfRangeException()
     };
@@ -53,6 +53,16 @@ public sealed record Layout(Chip?[] Board, Chip?[] Bench, int Track)
     public bool Valid() => Board.Length == Engine.Slots && Bench.Length == 8 && Track is 0 or 1
         && Board.Concat(Bench).All(Engine.Valid);
 
+    // A benched part also sits out the shot. Leave the input layout intact
+    // so history, replays and Lab's continuation forecasts see the same state.
+    public Layout AfterShot(Result result)
+    {
+        var bench = Bench;
+        if (Array.Exists(bench, c => c?.Tripped == true))
+            bench = bench.Select(c => c?.Tripped == true ? c with { Tripped = false } : c).ToArray();
+        return this with { Board = result.Board, Bench = bench };
+    }
+
     public Layout Swap(int a, int b)
     {
         var parts = Board.Concat(Bench).ToArray();
@@ -66,6 +76,8 @@ public sealed class State
 {
     public int Version { get; set; } = 2;
     public Difficulty Difficulty { get; set; } // Missing in existing saves means Classic.
+    public bool ExpandedBosses { get; set; } // Absent on saves with the original two late boss pools.
+    public BossState BossState { get; set; }
     public bool LastSingleOutput { get; set; }
     public bool OriginalOverload { get; set; }
     public bool Stabilized { get; set; }
@@ -74,6 +86,7 @@ public sealed class State
     public int Index { get; set; }
     public List<int> Path { get; set; } = [];
     public int GridStart { get; set; }
+    public Core Hardwired { get; set; }
     public int Credits { get; set; }
     public int? HotSlot { get; set; }
     public bool LastLinked { get; set; }
@@ -94,12 +107,14 @@ public sealed class State
     public int TotalHits { get; set; }
     public int JittersIssued { get; set; }
     public Layout Rack { get; set; } = Layout.Starter();
+    public Mod Mods { get; set; }
     public List<Plan> Plans { get; set; } = [];
     public List<Cell> Cells { get; set; } = Deck.Starter();
     public List<Cell> Hand { get; set; } = [];
     public List<Cell> Pile { get; set; } = [];
     public Offer?[] Stock { get; set; } = [];
     public Cell[] Draft { get; set; } = [];
+    public bool PressUsed { get; set; }
     public bool SpliceReady { get; set; }
     public int? Primed { get; set; }
 }
@@ -129,7 +144,7 @@ public sealed partial class Run
 
     public Run(uint seed, Difficulty difficulty = Difficulty.Classic)
     {
-        S = new() { Seed = seed, Path = [1], Difficulty = difficulty };
+        S = new() { Seed = seed, Path = [1], Difficulty = difficulty, ExpandedBosses = true };
         Grid = new(seed, difficulty: difficulty);
         Deal();
     }
@@ -137,6 +152,7 @@ public sealed partial class Run
     internal Run(State state)
     {
         S = state;
+        if (!ValidKits()) throw new InvalidDataException("Invalid mod kit selection.");
         bool legacy = S.Version == 1;
         if (legacy)
         {
@@ -144,7 +160,7 @@ public sealed partial class Run
             S.OriginalOverload = S.Index >= 1;
             S.Version = 2;
         }
-        Grid = new(state.Seed, S.Path.Count == 0 ? S.Index + 1 : S.GridStart, S.OriginalOverload, S.Difficulty);
+        Grid = new(state.Seed, S.Path.Count == 0 ? S.Index + 1 : S.GridStart, S.OriginalOverload, S.Difficulty, S.ExpandedBosses);
         if (S.Path.Count == 0)
         {
             // Old saves keep their active quota and gain no retroactive cores or credit.
@@ -153,9 +169,10 @@ public sealed partial class Run
             while (S.Path.Count <= S.Index)
                 S.Path.Add(Grid.DefaultExit(Grid.At(S.Path.Count - 1, S.Path[^1])!).Lane);
         }
-        if (S.Path.Count != S.Index + 1 || !Grid.Valid(S.Path) || S.GridStart < 0 || S.GridStart > S.Path.Count
+        if (S.Path.Count != S.Index + 1 || !Grid.Valid(S.Path, S.Hardwired, S.GridStart) || S.GridStart < 0 || S.GridStart > S.Path.Count
             || S.Credits < 0 || S.Credits > (Shopping ? MaxCredits : 0)
             || S.HotSlot is < 0 or >= Engine.Slots || (S.HotSlot != null && Round.Load != TestLoad.Friction)
+            || !ValidEncounter()
             || (S.Stabilized && (Round.Load != TestLoad.Limiter || S.Used == 0))
             || (S.LastSingleOutput && (S.Used == 0 || Round.Load != TestLoad.Switchback))
             || (S.FullPower && Round.Load != TestLoad.Sag))
@@ -176,6 +193,18 @@ public sealed partial class Run
             S.Draft = Shop.Draft(Stream(4, S.Rerolls), cell, S.Cells);
     }
 
+    private bool ValidEncounter()
+    {
+        var memory = S.BossState;
+        if (!memory.Valid(Round.Load) || (S.Used == 0 && memory != default)) return false;
+        if (Round.Load == TestLoad.Resonance && (S.Used > 0) != memory.LastTrait.HasValue) return false;
+        if (Round.Load == TestLoad.Tax && (S.Used > 0) != memory.Inlet.HasValue) return false;
+        if (Round.Load == TestLoad.Inspector && memory.Tracks != 3 && S.Points > BossState.StampLimit(Round.Quota)) return false;
+        var tripped = S.Rack.Board.Concat(S.Rack.Bench).OfType<Chip>().Where(c => c.Tripped).ToArray();
+        return tripped.Length == 0 || tripped.Length == 1 && Round.Load == TestLoad.Breaker &&
+            (S.Used == 0 ? tripped[0].Hits == 0 : tripped[0].Hits > 0);
+    }
+
     private void Restock()
     {
         S.Stock = Shop.Draw(Stream(3, S.Rerolls), S.Plans, S.Rack.Board.Concat(S.Rack.Bench).Any(c => c?.Kind == Part.Fuse));
@@ -185,15 +214,15 @@ public sealed partial class Run
     private uint Stream(int domain, int step, int next = 0) =>
         new Dice(unchecked(S.Seed + (uint)((S.Index + next) * 65536 + domain * 4096 + step))).Next();
 
-    private static Chip? Clear(Chip? c) => c is null ? null : c with { Hits = 0, Memory = 0 };
+    private static Chip? Clear(Chip? c) => c is null ? null : c with { Hits = 0, Memory = 0, Tripped = false };
 
     // A common reference for comparing shop options before the next route is known.
-    public Result TestCell(Cell cell, bool add = false, Cell? partner = null)
+    public Result TestCell(Cell cell, bool add = false, Cell? partner = null, int? deckSize = null)
     {
         if (!Shopping || !Deck.Valid(cell) || partner is Cell mate && !Deck.Valid(mate) || add && S.Cells.Count == Shop.MaxDeck)
             throw new InvalidOperationException("No legal shop test.");
         return Engine.Run(new(S.Rack.Board.Select(Clear).ToArray(), cell, S.Rack.Track, S.Capacity,
-            Stream(2, 0, 1), S.Plans.ToArray(), Partner: partner, Cores: Cores, DeckSize: S.Cells.Count + (add ? 1 : 0)));
+            Stream(2, 0, 1), S.Plans.ToArray(), Partner: partner, Cores: Cores, DeckSize: deckSize ?? S.Cells.Count + (add ? 1 : 0), Mods: S.Mods));
     }
 
     // Both lead orders matter. A replacement cannot link to the card it displaced.
@@ -217,6 +246,16 @@ public sealed partial class Run
         return best;
     }
 
+    // Only the opening outage uses the preceding job's cumulative hits. Ties
+    // go to the earliest physical slot. Selling the target promotes the next one.
+    public static int BreakerTarget(Layout rack)
+    {
+        int target = -1, hits = 0;
+        for (int i = 0; i < rack.Board.Length + rack.Bench.Length; i++)
+            if (rack.At(i) is Chip c && c.Hits > hits) (target, hits) = (i, c.Hits);
+        return target;
+    }
+
     private void Deal()
     {
         clearingShot = null;
@@ -224,17 +263,26 @@ public sealed partial class Run
         S.Filled = S.Vent = false;
         S.LastSingleOutput = S.FullPower = S.LastLinked = S.Stabilized = false;
         S.HotSlot = null;
+        S.BossState = default;
         S.Credits = 0;
         S.Used = S.Carry = S.Rerolls = 0;
         S.Points = 0;
         S.Stock = [];
         S.Draft = [];
         S.Pile = Deck.Shuffle(S.Cells, Stream(1, 0), S.Primed);
+        S.PressUsed = false;
         S.SpliceReady = false;
         S.Primed = null;
         S.Hand = S.Pile.GetRange(0, HandSize);
         S.Pile.RemoveRange(0, HandSize);
+        int trip = Round.Load == TestLoad.Breaker ? BreakerTarget(S.Rack) : -1;
         S.Rack = new(S.Rack.Board.Select(Clear).ToArray(), S.Rack.Bench.Select(Clear).ToArray(), S.Rack.Track);
+        if (trip >= 0)
+        {
+            var offline = S.Rack.At(trip)! with { Tripped = true };
+            if (trip < Engine.Slots) S.Rack.Board[trip] = offline;
+            else S.Rack.Bench[trip - Engine.Slots] = offline;
+        }
     }
 
     public bool Edit(Layout rack)
@@ -305,7 +353,8 @@ public sealed partial class Run
         var rack = layout ?? S.Rack;
         return new(rack.Board, S.Hand[i], rack.Track, Energy, ShotSeed,
             S.Plans.ToArray(), Round.Load, partner is int k ? S.Hand[k] : null,
-            Cores, S.Cells.Count, S.HotSlot, BypassLimiter(partner.HasValue), Current.Inspected && S.Used == 0 ? Round : null, S.LastSingleOutput);
+            Cores, S.Cells.Count, S.HotSlot, BypassLimiter(partner.HasValue), Current.Inspected && S.Used == 0 ? Round : null, S.LastSingleOutput, Mods: S.Mods,
+            BossState: S.BossState, ShotIndex: S.Used, Quota: Round.Quota, RoundPoints: S.Points);
     }
 
     public Result Preview(int i, Layout? layout = null, int? partner = null) => Engine.Run(Prepare(i, layout, partner));
@@ -325,7 +374,8 @@ public sealed partial class Run
         var input = Prepare(i, null, partner);
         var r = Engine.Run(input);
         edits.Clear();
-        S.Rack = S.Rack with { Board = r.Board };
+        S.Rack = S.Rack.AfterShot(r);
+        S.BossState = r.NextBoss;
         S.Carry = S.Plans.Contains(Plan.Flywheel) ? Math.Min(4, r.Energy) : 0;
         S.Cash += r.Cash;
         S.Filled |= MeetsOrder(r, i, partner);
@@ -341,11 +391,13 @@ public sealed partial class Run
         S.Used++;
         S.Fired++;
         S.TotalHits += r.Hits;
-        // Coupler draws a second replacement when possible. Otherwise remove the partner first.
+        // Latch keeps the lead, so only its partner is spent. Return path
+        // instead keeps the partner. Coupler can replace both spent inputs.
         if (partner is int j)
         {
             S.Linked++;
-            if (r.Kept != HeldCell.Partner && (Cores & Core.Coupler) != 0 && S.Pile.Count >= 2) Replace(j);
+            if (r.Kept == HeldCell.Lead) Replace(j);
+            else if (r.Kept == HeldCell.None && (Cores & Core.Coupler) != 0 && S.Pile.Count >= 2) Replace(j);
             else if (r.Kept != HeldCell.Partner)
             {
                 S.Hand.RemoveAt(j);
@@ -378,9 +430,7 @@ public sealed partial class Run
         if (S.Cash < price) return Fail("Insufficient cash.");
         if (offer.Part is Part part)
         {
-            var empty = Array.IndexOf(S.Rack.Bench, null);
-            if (empty == -1) return Fail("Bench full. Sell a spare first.");
-            S.Rack.Bench[empty] = new(part, JitterId: part == Part.Dice ? ++S.JittersIssued : 0);
+            if (!AddPart(part)) return false;
         }
         else if (offer.Plan is Plan plan) S.Plans.Add(plan);
         else if (offer.Cell != null) return DraftCell(0);
@@ -479,11 +529,25 @@ public sealed partial class Run
         return true;
     }
 
-    public bool Next(int? lane = null)
+    // Choose by physical index so even a primed duplicate keeps its place in the deal.
+    public int PolarizerTarget => Enumerable.Range(0, S.Cells.Count)
+        .Where(i => S.Cells[i].Trait == Trait.Plain).OrderByDescending(i => S.Cells[i].Value).FirstOrDefault(-1);
+
+    public bool Next(int? lane = null, bool hardwire = false)
     {
         if (!Shopping) return Fail("Clear the quota first.");
-        var next = lane is int l ? Grid.At(S.Index + 1, l) : Grid.DefaultExit(Current);
-        if (next == null || !PowerGrid.Connects(Current, next)) return Fail("Choose a connected station.");
+        var next = lane is int l ? Grid.At(S.Index + 1, l) : DefaultExit;
+        if (next == null || !CanEnter(next)) return Fail("Choose a connected station.");
+        if (hardwire && next.Site != Site.Core) return Fail("Choose a core to hardwire.");
+        if (hardwire)
+        {
+            S.Hardwired |= next.Core;
+            if (next.Core == Core.Mirror)
+            {
+                int i = PolarizerTarget;
+                if (i >= 0) S.Cells[i] = S.Cells[i] with { Value = -S.Cells[i].Value, Trait = Trait.Inverse };
+            }
+        }
         S.Path.Add(next.Lane);
         S.Index++;
         Deal();

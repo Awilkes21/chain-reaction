@@ -4,7 +4,8 @@ internal static class Pilot
 {
     public static Run Finish(Run g, Skill skill, Study study, Action<Run, Result>? measure = null, bool trace = false,
         ExpertTrial trial = ExpertTrial.Full, Weights? weights = null, PurchasePolicy? purchase = null,
-        RoutePolicy? route = null)
+        RoutePolicy? route = null, Func<Run, Station, (Station Target, bool Hardwire)>? wiring = null,
+        Action<Run>? afterShopping = null, Action<Run, int, int?, int?>? beforeShot = null)
     {
         weights?.Validate();
         void Say(string line) { if (trace) Console.WriteLine(line); }
@@ -14,10 +15,13 @@ internal static class Pilot
             if (g.Shopping)
             {
                 Supply.Visit(g, skill, study, trace ? Say : null, trial, weights, purchase);
+                afterShopping?.Invoke(g);
                 var target = Supply.Route(g, skill, weights, route, trace ? Say : null);
+                bool hardwire = false;
+                if (target.Site == Site.Core && wiring != null) (target, hardwire) = wiring(g, target);
                 study.Leave(g);
-                Say($"Route {target.Name} via {target.Lane + 1}, quota {target.Round.Quota}, bank ${s.Cash}");
-                if (!g.Next(target.Lane)) throw new InvalidOperationException(g.Error);
+                Say($"Route {(hardwire ? target.Core.Alternate().Title() : target.Name)} via {target.Lane + 1}, quota {target.Round.Quota}, bank ${s.Cash}");
+                if (!g.Next(target.Lane, hardwire)) throw new InvalidOperationException(g.Error);
                 continue;
             }
 
@@ -44,8 +48,10 @@ internal static class Pilot
                 for (int lane = 0; lane < 2; lane++) Say("  " + string.Join(" ", rack.Board.Where((_, i) => i % 2 == lane).Select(chip)));
             }
             study.BeforeShot(g, input.Lead, input.Partner);
+            beforeShot?.Invoke(g, input.Lead, input.Partner, probes);
             var result = g.Fire(input.Lead, input.Partner);
-            if (result.Score != forecast.Score || result.Energy != forecast.Energy || !result.Events.SequenceEqual(forecast.Events) ||
+            if (result.Score != forecast.Score || result.Energy != forecast.Energy || result.Spent != forecast.Spent ||
+                result.NextBoss != forecast.NextBoss || result.NextBoss != g.S.BossState || !result.Events.SequenceEqual(forecast.Events) ||
                 !result.Board.SequenceEqual(forecast.Board) || result.Score != result.Events.Sum(e => e.Points))
                 throw new InvalidOperationException($"Preview mismatch on seed {s.Seed}, shot {s.Fired}");
             study.AfterShot(g, result);

@@ -107,7 +107,7 @@ internal static class Supply
             ExpertTrial.SkipFuse => offer.Part != Fuse,
             _ => true
         };
-        bool SupportsInverse() => Has(s, Rectifier) || s.Plans.Contains(Plan.Polarity) || (g.Cores & Core.Mirror) != 0;
+        bool SupportsInverse() => Has(s, Rectifier) || s.Plans.Contains(Plan.Polarity) || (g.Cores & (Core.Mirror | Core.Polarizer)) != 0;
         bool WantsCopy() => Has(s, Relay) || s.Plans.Contains(Plan.Aftershock);
         bool WantsEnergy() => Has(s, Turbine);
         bool Protects() => Has(s, Fuse);
