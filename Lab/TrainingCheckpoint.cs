@@ -50,6 +50,7 @@ internal sealed record TrainingCheckpoint(int Version, Difficulty Mode, uint See
     internal static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
+        NewLine = "\n", // Match Git's text normalization for reproducible model files.
         AllowDuplicateProperties = false,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         RespectRequiredConstructorParameters = true,

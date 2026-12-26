@@ -7,10 +7,11 @@ internal static class Pressure
     internal readonly record struct RoundData(int Shots, bool Clear, bool Order, long First, int Quota, int Cash, TestLoad Boss, bool Adapted);
     internal sealed record Sample(RoundData[] Rounds, bool Win, long Peak);
 
-    internal static Sample Play(uint seed, string profile, Difficulty mode)
+    internal static Sample Play(uint seed, string profile, Difficulty mode, Weights? champion = null,
+        ContextModel? context = null, ReinforcedModel? reinforced = null)
     {
         var game = new Run(seed, mode);
-        var study = new Study(profile);
+        var study = new Study(profile, champion, context, reinforced);
         study.Begin();
         RoundData[] rows = new RoundData[Run.Rounds.Length];
         var end = Simulation.Play(seed, "bench", false, (g, shot) =>
@@ -30,9 +31,13 @@ internal static class Pressure
         return new(rows, end.S.Phase == Phase.Won, end.S.Best);
     }
 
-    public static void Compare(int n, uint start, string[] names)
+    public static void Compare(int n, uint start, string[] names, Weights? champion = null,
+        ContextModel? context = null, ReinforcedModel? reinforced = null)
     {
-        if (n > 50_000 || names.Any(k => !Study.Policies.Contains(k) && !Study.Players.Contains(k)))
+        context = reinforced?.Parent ?? context;
+        if (n > 50_000 || names.Any(k => !Study.Policies.Contains(k) && !Study.Players.Contains(k)) ||
+            reinforced == null && names.Contains("reinforced") ||
+            context == null && (names.Contains("contextual") || champion == null && names.Contains("evolved")))
         {
             Console.Error.WriteLine("Use up to 50,000 paired seeds with named study profiles.");
             Environment.ExitCode = 2;
@@ -46,7 +51,7 @@ internal static class Pressure
             {
                 var trials = new Sample[n];
                 Parallel.For(0, n, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4) },
-                    i => trials[i] = Play(start + (uint)i, name, mode));
+                    i => trials[i] = Play(start + (uint)i, name, mode, champion, context, reinforced));
                 baseline ??= trials;
                 int losses = 0, gains = 0;
                 for (int i = 0; i < n; i++)

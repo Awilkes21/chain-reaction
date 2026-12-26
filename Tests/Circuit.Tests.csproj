@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Logic\Circuit.csproj" />
     <ProjectReference Include="..\Lab\Lab.csproj" />
+    <None Include="..\Lab\Models\*.json" Link="Models\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

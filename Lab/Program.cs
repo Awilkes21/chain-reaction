@@ -3,9 +3,43 @@ using Circuit;
 using System.Diagnostics;
 using static Circuit.Part;
 
+// Play.cmd passes its full argument list so long comparisons keep every flag.
+if (args.Length > 0 && args[0].Equals("lab", StringComparison.OrdinalIgnoreCase)) args = args[1..];
+
+if (args.Length > 0 && args[0] is "train" or "resume" or "evaluate" or "fit" or "evaluate-context" or "reinforce" or "resume-rl" or "evaluate-rl")
+{
+    Environment.ExitCode = TrainingCli.Run(args);
+    return;
+}
+
+const string modelUsage = "For trace, study or pressure, use evolved --model <checkpoint>, contextual --model <fitted-model> or reinforced --model <route-model> before any final difficulty flag. Mixed comparisons use the parent policies from the supplied model.";
 if (args.Length == 0 || args[0] is not ("trace" or "runs" or "sweep" or "hands" or "decks" or "routes" or "forks" or "openings" or "exposure" or "pressure" or "isolate" or "study"))
 {
-    Console.WriteLine("Lab trace [seed] [pulse|swarm|power|general|fixed|solo|open|links|draft|lean|risk|paired|wired|bench|noFork|oneFork|stack|builder|planner|expert]  |  runs [count] [seed]  |  sweep [count] [seed]  |  hands [count] [seed]  |  decks [count] [seed]  |  routes [count] [seed]  |  forks [count] [seed]  |  openings  |  exposure [even count] [seed]  |  isolate [count] [seed] [--redline]  |  pressure [count] [seed] [policies ...]  |  study [count] [seed] [policy ...]  |  trace and study accept a final --standard, --overtime, --redline or --classic (default)");
+    if (args.Length > 0 && args[0] is not ("--help" or "-h" or "help"))
+    {
+        Console.Error.WriteLine($"Unknown Lab command '{args[0]}'.");
+        Environment.ExitCode = 2;
+    }
+    Console.WriteLine($"""
+        Lab trace [seed] [profile] [--model file] [difficulty]
+        Lab study [count] [first seed] [profiles ...] [--model file] [difficulty]
+        Lab pressure [count] [first seed] [profiles ...] [--model file]
+        Lab isolate [count] [first seed] [difficulty]
+
+        Profiles: {string.Join(", ", Study.Players)}
+        Study policies: {string.Join(", ", Study.Policies)}
+        Difficulty flags: --classic, --standard, --overtime, --redline
+        Trace and study default to Classic. Pressure checks all four settings.
+        {modelUsage}
+
+        {TrainingCli.Usage}
+
+        Lab runs|sweep|hands|decks|routes|forks [count] [first seed]
+        Lab openings
+        Lab exposure [even count] [first seed]
+        Trace also accepts pulse, swarm, power, general, fixed, solo, open, links,
+        draft, lean, risk, paired, wired, bench, noFork, oneFork and stack.
+        """);
     return;
 }
 bool traceMode = args[0] == "trace";
@@ -15,6 +49,37 @@ if ((traceMode || isolate || args[0] == "study") && args[^1] is "--standard" or 
 {
     difficulty = Enum.Parse<Difficulty>(args[^1][2..], true);
     args = args[..^1];
+}
+Weights? champion = null;
+ContextModel? context = null;
+ReinforcedModel? reinforced = null;
+static bool NeedsModel(string name) => name is "evolved" or "contextual" or "reinforced";
+int model = Array.IndexOf(args, "--model");
+if (model >= 0 || args.Any(NeedsModel))
+{
+    int firstProfile = traceMode ? 2 : 3;
+    string[] profiles = model > firstProfile ? args[firstProfile..model] : [];
+    if (args[0] is not ("trace" or "study" or "pressure") ||
+        model != args.Length - 2 || !profiles.Any(NeedsModel) ||
+        string.IsNullOrWhiteSpace(args[^1]) || args[^1].StartsWith("--"))
+    {
+        Console.Error.WriteLine(modelUsage);
+        Environment.ExitCode = 2;
+        return;
+    }
+    try
+    {
+        if (profiles.Contains("reinforced")) reinforced = ReinforcedModel.Load(args[^1]);
+        else if (profiles.Contains("contextual")) context = ContextModel.Load(args[^1]);
+        else champion = TrainingCheckpoint.Load(args[^1]).Champion;
+    }
+    catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+    {
+        Console.Error.WriteLine($"Cannot load model '{args[^1]}'. {ex.Message}");
+        Environment.ExitCode = 2;
+        return;
+    }
+    args = args[..model];
 }
 if (isolate && args.Length > 3)
 {
@@ -32,28 +97,35 @@ uint start = 1;
 int n = 100;
 if (args.Length > 1 && (traceMode ? !uint.TryParse(args[1], out start) :
     !int.TryParse(args[1], out n) || n is < 1 or > 10_000_000) ||
-    args.Length > 2 && (traceMode ? !Study.Policies.Contains(args[2]) && args[2] is not ("pulse" or "swarm" or "power" or "general" or "fixed" or "solo" or "open" or "links" or "draft" or "lean" or "risk" or "paired" or "wired" or "bench" or "noFork" or "oneFork" or "stack" or "builder" or "planner" or "expert") :
+    args.Length > 2 && (traceMode ? !Study.Policies.Contains(args[2]) && !Study.Players.Contains(args[2]) && args[2] is not ("pulse" or "swarm" or "power" or "general" or "fixed" or "solo" or "open" or "links" or "draft" or "lean" or "risk" or "paired" or "wired" or "bench" or "noFork" or "oneFork" or "stack") :
     !uint.TryParse(args[2], out start)))
 {
     Console.Error.WriteLine("Use a count of 1 to 10000000, a uint seed and a listed bot.");
     Environment.ExitCode = 2;
     return;
 }
+if (!traceMode && (ulong)start + (uint)n > (ulong)uint.MaxValue + 1)
+{
+    Console.Error.WriteLine("Seed range would wrap around. Reduce the count or first seed.");
+    Environment.ExitCode = 2;
+    return;
+}
 var clock = Stopwatch.StartNew();
 if (isolate) Isolation.Compare(n, start, difficulty);
-else if (args[0] == "pressure") Pressure.Compare(n, start, args.Length > 3 ? args[3..] : []);
+else if (args[0] == "pressure") Pressure.Compare(n, start, args.Length > 3 ? args[3..] : [], champion, context, reinforced);
 else if (args[0] == "study")
 {
     string[] policies = args.Length > 3 ? args[3..] : Study.Policies;
+    if (policies.Any(policy => !Study.Valid(policy)))
+    {
+        Console.Error.WriteLine("Study policies include " + string.Join(", ", Study.Policies.Concat(Study.Players)) + ", take0..4 or pass0..4.");
+        Environment.ExitCode = 2;
+        return;
+    }
+    Console.WriteLine($"Study {difficulty} seeds {start}+{n}");
     foreach (string policy in policies)
     {
-        if (!Study.Valid(policy))
-        {
-            Console.Error.WriteLine("Study policies include " + string.Join(", ", Study.Policies.Concat(Study.Players)) + ", take0..4 or pass0..4.");
-            Environment.ExitCode = 2;
-            return;
-        }
-        var study = new Study(policy);
+        var study = new Study(policy, champion, context, reinforced);
         for (uint i = 0; i < n; i++)
         {
             study.Begin();
@@ -71,7 +143,7 @@ else if (args[0] == "trace")
     string name = args.ElementAtOrDefault(2) ?? "general";
     Console.WriteLine($"Seed {start}  {difficulty}  {name}");
     bool player = Study.Players.Contains(name) || Study.Policies.Contains(name) && name != "draft";
-    var study = player ? new Study(name) : null;
+    var study = player ? new Study(name, champion, context, reinforced) : null;
     study?.Begin();
     Play(start, player ? "bench" : name, true, study: study, game: new Run(start, difficulty));
 }

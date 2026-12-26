@@ -6,7 +6,9 @@ internal static class Simulation
     internal static Run Play(uint seed, string bot, bool trace, Action<Run, Result>? measure = null, Study? study = null, Run? game = null)
     {
         var g = game ?? new Run(seed);
-        if (study?.Level is Skill level) return Pilot.Finish(g, level, study, measure, trace);
+        if (study?.Level is Skill level)
+            return Pilot.Finish(g, level, study, measure, trace, weights: study.Model,
+                purchase: study.PurchasePolicy, route: study.RoutePolicy);
         var d = new Circuit.Dice(seed + 4096);
         var s = g.S;
         // Fork comparisons start with both spares on the bench and use identical feed search.

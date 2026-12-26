@@ -14,17 +14,39 @@ internal sealed class Study
     };
     public int Depth { get; }
     public Skill? Level { get; }
-    public static readonly string[] Players = ["builder", "planner", "expert"];
+    public Weights? Model { get; }
+    public PurchasePolicy? PurchasePolicy { get; }
+    public RoutePolicy? RoutePolicy { get; }
+    public static readonly string[] Players = ["builder", "planner", "expert", "evolved", "contextual", "reinforced"];
     readonly string policy;
     readonly int force;
     readonly bool omit;
     public static bool Valid(string name) => Policies.Contains(name) || Players.Contains(name) ||
         name.Length == 5 && name[..4] is "take" or "pass" && name[4] is >= '0' and <= '4';
 
-    public Study(string name)
+    public Study(string name, Weights? champion = null, ContextModel? context = null, ReinforcedModel? reinforced = null)
     {
         policy = name;
-        if (Players.Contains(name)) Level = Enum.Parse<Skill>(name, true);
+        // Each learned control uses the parent embedded in the most advanced model.
+        context = reinforced?.Parent ?? context;
+        if (name == "reinforced")
+        {
+            if (reinforced == null) throw new ArgumentException("The reinforced profile requires --model <route-model>.");
+            RoutePolicy = reinforced.Choose;
+        }
+        if (name is "contextual" or "reinforced")
+        {
+            if (context == null) throw new ArgumentException("The contextual profile requires --model <fitted-model>.");
+            Level = Skill.Expert;
+            Model = context.Champion;
+            PurchasePolicy = context.Choose;
+        }
+        else if (name == "evolved")
+        {
+            Level = Skill.Expert;
+            Model = context?.Champion ?? champion ?? throw new ArgumentException("The evolved profile requires --model <file>.");
+        }
+        else if (Players.Contains(name)) Level = Enum.Parse<Skill>(name, true);
         force = name.StartsWith("take") || name.StartsWith("pass") ? int.Parse(name[4..]) : -1;
         omit = name.StartsWith("pass");
 
