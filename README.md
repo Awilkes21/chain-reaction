@@ -12,7 +12,7 @@ Three short challenges use the same C# scoring engine as the desktop game. With 
 
 Double-click **Play.cmd** to build and play. **Editor.cmd** opens the project in Godot .NET. Press **F5** to run it there. These scripts look for Godot 4.8 .NET in the original installation at `C:\Godot\Godot_v4.8-stable_mono_win64`. Set `GODOT4` to the full path of the .NET engine executable for another location.
 
-The working copy used for development has a private .NET 10 SDK under `.godot/sdk10`. The scripts prefer that SDK. It is ignored by Git and will be lost if you delete the Godot cache. The machine's system SDK 9 cannot build the Godot 4.8 assemblies. On a clean checkout, install the **.NET 10 SDK** and **Godot 4.8 .NET**. Allow NuGet access on the first restore. Import `project.godot` in the editor, build the C# project and press F5.
+Install the **.NET 10 SDK** and **Godot 4.8 .NET**. Allow NuGet access on the first restore. The Windows scripts prefer a local SDK in `.godot/sdk10` when present and otherwise use the SDK on PATH. Import `project.godot` in the editor, build the C# project and press F5.
 
 With a .NET 10 SDK on PATH the regular commands also work from the repository root.
 
@@ -112,6 +112,45 @@ Hover a blueprint or **+1 energy** to compare it against the original clearing s
 | Replay a seed | New Run, then Retry Seed or type up to eight digits and click Play Seed |
 
 The single autosave lives at `user://shift-v1.json` (normally `%APPDATA%\Godot\app_userdata\Chain Reaction\shift-v1.json`). The game writes settled actions via a temporary file and resumes on launch. Firing commits the result before animation. The file name stays the same for older saves. Version 2 preserves existing round-two contracts and assigns stable Jitter identities. Saves without a difficulty field keep the original Classic quotas, payouts and bosses. Existing saves already in a shop receive the new draft benefit at the next eligible shop. The last trace, undo history, highlighted cell and presentation preferences are session state. Starting a fresh run replaces the save.
+
+## Run a trained Lab bot
+
+Lab runs complete games on the same C# engine as the desktop game. All three models are included. You only need the .NET 10 SDK to run Lab. Start with this Redline replay to see how the bot ranks purchases, wires its machine and picks a route. After Brownout it chooses Coupler over Flyback.
+
+```powershell
+dotnet run --project Lab -c Release -- trace 65000016 reinforced --model Lab/Models/reinforced.json --redline
+```
+
+On Windows, `.\Play.cmd lab` accepts the same arguments. For a quick comparison, run all four profiles on the same ten seeds. The last model includes its parent policies.
+
+```powershell
+.\Play.cmd lab study 10 37000001 expert evolved contextual reinforced --model Lab/Models/reinforced.json --redline
+```
+
+| Profile | What it learns | Paired Redline results |
+| --- | --- | --- |
+| [Evolved](docs/Evolution.md) | 25 Expert preferences through evolutionary search | 2,380 wins versus Expert’s 2,211 in 2,500 games |
+| [Contextual](docs/Contextual.md) | When to change a purchase based on the current machine, deck and route | 4,859 wins versus evolved’s 4,752 in 5,000 games |
+| [Reinforced](docs/Reinforcement.md) | Where to go next, using rewards from complete runs | 4,842 wins versus contextual’s 4,838 in 5,000 games |
+
+Each row uses a different block of unseen seeds. Compare the two bots within each row. **Contextual is the recommended benchmark.** The four extra wins for reinforced are too few to establish an advantage. Use it to explore routing decisions. Training is offline and leaves the game’s rules and default bots unchanged.
+
+### Reproduce a benchmark or train your own
+
+```powershell
+.\Play.cmd lab evaluate Lab/Models/redline.json 2500
+.\Play.cmd lab evaluate-context Lab/Models/contextual.json 5000
+.\Play.cmd lab evaluate-rl Lab/Models/reinforced.json 5000 66000001
+```
+
+For a smaller training run, start with a new output path for each stage. The linked experiment notes give the full training settings, how to resume and which seeds to reserve for evaluation.
+
+```powershell
+.\Play.cmd lab train dist/my-bot.json
+.\Play.cmd lab fit dist/my-bot.json dist/my-context.json
+.\Play.cmd lab reinforce dist/my-context.json dist/my-routes.json
+.\Play.cmd lab evaluate-rl dist/my-routes.json 100 75000001
+```
 
 ## Verification and experiments
 
