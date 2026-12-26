@@ -7,6 +7,7 @@
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="lab.css">
   <link rel="stylesheet" href="studies.css">
+  <link rel="stylesheet" href="playtests.css">
   <script type="module" src="main.js"></script>
 </head>
 <body>
@@ -17,6 +18,7 @@
 <a href="#bench" data-view="bench"><svg viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Live bench</a>
 <a href="#balance" data-view="balance"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 18v-6m7 6V4m7 14V8"/></svg>Balance</a>
 <a href="#evolution" data-view="evolution"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="M5 16v-5h14v5M12 8v3"/></svg>Evolution</a>
+<a href="#playtests" data-view="playtests"><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 6 0 0 1 12-4M14 18l3 3 6-8"/></svg>Playtests</a>
 </nav>
 <div class="system label"><i></i><span>Local engine</span><button id="guide" aria-label="Lab guide">?</button></div>
 </div></header>
@@ -25,6 +27,7 @@
 <section id="bench" hidden aria-label="Live bench"></section>
 <section id="balance" hidden aria-label="Balance study"></section>
 <section id="evolution" hidden aria-label="Evolutionary training"></section>
+<section id="playtests" hidden aria-label="Playtest analysis"></section>
 </main>
 <dialog aria-labelledby="guide-heading">
   <form method="dialog"><button>Close</button></form>
@@ -35,8 +38,12 @@
   <h3>Bot profiles</h3>
   <p>Rookie, Standard, Deep and Adaptive use the original search. Builder, Planner and Expert use the newer planning and shopping logic. Evolved tunes Expert's preferences. Contextual adds learned shopping decisions. Reinforced also learns route choices.</p>
   <h3>Balance and evolution</h3>
-  <p>Each tab starts a small example on first visit. Stop a running study to keep its completed results. Select a peak score or a split outcome to replay that seed.</p>
+  <p>Balance and Evolution start a small example on first visit. Stop a running study to keep its completed results. Select a peak score or a split outcome to replay that seed.</p>
   <p>Evolution breeds Expert weight variants. A batch winner must beat the champion on separate validation seeds. Use Test vs Expert to compare that champion on fresh seeds and unlock it in Live bench. Small samples are noisy.</p>
+  <h3>Playtests</h3>
+  <p>In the desktop game's Playtest data menu, opt in to Record runs before starting a run. After playing, choose Export JSON and Open folder. In Lab, import the latest file from each tester once. Exports can overlap. Anonymous recordings cannot identify unique players.</p>
+  <p>Each complete attempt is matched to a bot on the same seed and difficulty. Partial, unfinished, abandoned and incompatible runs stay available to inspect. Retry attempts repeat the bot result. Change the profile and compare again to test a different opponent.</p>
+  <p>Files go only to this local Lab process. Clear removes the results from this page. Original JSON files stay on disk.</p>
   <p>Results are local to this tab. Download a report or checkpoint before refreshing. Lab never changes your game save.</p>
 </dialog>
 </body></html>

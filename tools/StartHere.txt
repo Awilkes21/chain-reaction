@@ -1,0 +1,29 @@
+CHAIN REACTION    /    Windows x64    /    v@VERSION@
+
+Extract the entire ZIP, then open ChainReaction.exe. Keep the data folder
+and .pck beside it. The package includes Godot and the .NET runtime.
+
+Press T on the main menu for a practice round. It leaves your save
+untouched. Enter starts or continues a run. N sets difficulty and seed.
+O opens settings. Esc backs out of a selection or opens the main menu.
+F11 switches display mode.
+
+Hit the quota in three shots. Clear nine rounds to win.
+Click a cell. Drag a part from the bench onto an empty socket.
+Watch the preview change. Space fires the shot or skips playback.
+Press F1 for help, P for the preview log, G for the route and Z to undo.
+M toggles sound. V replays the last shot.
+
+The game autosaves locally. A new run replaces the current run. Editor
+and desktop builds share the same Windows account's save directory.
+If the current save cannot load, the game tries the previous backup.
+
+Playtest recording is off by default. To participate, choose Playtest Data,
+then Record Runs before starting a new game. It keeps up to 20 attempts
+locally, including machine layouts, decisions, outcomes and active time.
+Practice is excluded. After playing, use Export JSON, then Open Folder.
+Share only the latest export. Clear History leaves exported files alone.
+
+If something breaks, select Playtest Data, then Export Diagnostics.
+Include what you did and what you expected. Review files before sharing.
+The game never uploads either report.

@@ -1,6 +1,6 @@
 # Chain Reaction prototype report
 
-Historical snapshot through the previous balance pass. See the [current gameplay report](GameplayPass.md) for updated rules, evidence and priorities.
+For v0.1.0-alpha see the [playtest workflow](Playtesting.md) and [Windows release guide](Release.md). The balance results below are a historical snapshot. See the [current gameplay report](GameplayPass.md) for updated rules, evidence and priorities.
 
 ## What shipped
 
@@ -93,6 +93,7 @@ The prototype report above covers the original release. Current desktop [playbac
 
 | Priority | Next work | What to observe |
 | --- | --- | --- |
+| P0 | Verify the unpacked alpha on a fresh Windows profile | Check startup without the SDK, closing during a shop, Continue, backing up a damaged save and finding exported reports. |
 | P0 | Watch first-time players build and route without coaching | Can they predict the speed reward, a dry hit, an OUT switch, a closed branch and a boss response? Do they spot both opening paths and unused credits? Track early losses and deliberate delays for Gold. |
 | P0 | Listen to the mix on speakers and headphones and exercise longer sessions on Windows | Check repeated hits, sound overlap, focus loss while dragging, save recovery and different DPI settings. |
 | P1 | Validate the [graphical Lab](LabDesk.md) with new viewers | Can they trace a split outcome to an actual action, interpret the heatmap denominator and explain why a validation win may disappear on fresh seeds? |
@@ -100,9 +101,9 @@ The prototype report above covers the original release. Current desktop [playbac
 | P1 | Measure each core on matched routes and test directed purchases | Separate Foundry from Crossover. Test Echo with Jitter and supported Salvage builds. Observe whether players cut too early and whether they can recognize a good Overload risk. |
 | P1 | Evaluate the replay and score sequence | Can players follow a refund, tell a storage hit from a release, and understand a negative adjustment before checking the log? Check skips, peak volume, sensitivity to shake and readability on dense boards. |
 | P1 | Improve trace filtering and convergence discovery | Try a Bus order, per-socket subtotals and hiding travel events. Check whether players can reconstruct large scores. |
-| P1 | Save preferences, add volume, reduced motion, remapping and keyboard construction | Verify operation without dragging and improve access to the custom-drawn controls. |
+| P1 | Evaluate game zoom and reduced motion, then test keyboard-only construction and remapping | Check edge panning, legibility and completing a run without dragging. |
 | P2 | Add saved Lab comparisons and checkpoint import | Preserve experiment settings, model identity and rules revision. Warn about reusing test seeds across training decisions. |
-| P2 | Test Windows packages on clean machines | Verify game and Lab distribution and check Linux and macOS typography and inputs. |
+| P2 | Check other desktop platforms | Assess Linux and macOS typography, packaging and input. |
 | P2 | Try additional station types | Keep variants that encourage new choices within the existing run length. |
 
-Known limits include one local save, transient shot history and undo, session-only speed and sound settings, instant spare sales, a fixed two-track board, system fonts and mouse-oriented construction. The game and graphical Lab have separate Windows builds. Clean-machine and cross-platform certification remain open.
+Current limits include one active save with a rolling backup, session-only undo, instant spare sales, a fixed two-track board, system fonts and mouse-oriented construction. Replay snapshots and settings persist locally. The game and graphical Lab have separate Windows builds. Clean-machine and cross-platform certification remain open.

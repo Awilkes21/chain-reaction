@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using Circuit;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace LabDesk;
 
@@ -50,6 +51,8 @@ internal static class Desk
         {
             bots = Observation.Bots,
             modes = Enum.GetNames<Difficulty>(),
+            playtests = new { schema = PlaytestExport.Current, version = ReleaseInfo.Version, maxBytes = PlaytestExport.MaxBytes },
+            loads = Enum.GetValues<TestLoad>().ToDictionary(load => load.ToString(), load => load.Title()),
             parts = Catalog.Parts.ToDictionary(k => k.Key.ToString(), p =>
                 new { p.Value.Name, p.Value.Mark, p.Value.Detail, p.Value.Cost })
         }, Json));
@@ -71,6 +74,17 @@ internal static class Desk
             options.Validate();
             foreach (var frame in Training.Stream(options, token)) emit(frame);
         }));
+        app.MapPost("/api/playtests", (HttpContext ctx) =>
+        {
+            // Only this endpoint receives a full playtest export. Keep the 8 KiB
+            // cap on all other experiments. No multipart data or upload paths.
+            ctx.Features.GetRequiredFeature<IHttpMaxRequestBodySizeFeature>().MaxRequestBodySize = PlaytestExport.MaxBytes;
+            string bot = ctx.Request.Query["bot"].ToString();
+            return Stream<PlaytestExport, HumanPair>(ctx, (export, emit, token) =>
+            {
+                foreach (var pair in HumanStudy.Compare(export, bot, token)) emit(pair);
+            }, HumanStudy.Read);
+        });
 
         const string address = "http://localhost:4972/";
         app.Lifetime.ApplicationStarted.Register(() =>
@@ -85,7 +99,8 @@ internal static class Desk
 
     // The engine uses synchronous callbacks. Give each request a bounded lifetime
     // and flush every completed observation without doing socket I/O inside Pilot.
-    static async Task Stream<T, TFrame>(HttpContext ctx, Action<T, Action<TFrame>, CancellationToken> compute)
+    static async Task Stream<T, TFrame>(HttpContext ctx, Action<T, Action<TFrame>, CancellationToken> compute,
+        Func<HttpRequest, CancellationToken, Task<T>>? read = null)
         where T : class
     {
         var token = ctx.RequestAborted;
@@ -101,9 +116,10 @@ internal static class Desk
         Task? producer = null;
         try
         {
-            var options = await JsonSerializer.DeserializeAsync<T>(ctx.Request.Body, Json, token)
-                ?? throw new JsonException();
-            // At most 27 shots, 20 generations or a bounded set of cumulative study rows.
+            var options = read == null
+                ? await JsonSerializer.DeserializeAsync<T>(ctx.Request.Body, Json, token) ?? throw new JsonException()
+                : await read(ctx.Request, token);
+            // Each endpoint bounds its shots, generations or study rows.
             var pipe = Channel.CreateUnbounded<TFrame>(new() { SingleReader = true, SingleWriter = true });
             producer = Task.Run(() =>
             {

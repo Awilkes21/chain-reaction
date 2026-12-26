@@ -30,9 +30,10 @@ public partial class Machine
         Text(41, 161, compare ? "CORE WIRING" : "GRID DISPATCH", 35, Milk, 265, bold);
         Lamp(329, 184, Amber, true, 7);
         Text(349, 172, compare ? "Select either core name or a circuit below. Hardwiring locks the next job.   [H] Swap" :
+            Practicing ? "Select a station in column 02. Compare quotas and rewards below." :
             game.Shopping ? "Pick a lit station with the mouse or ↑ ↓. Inspect any other station to plan ahead." :
             "Inspect any station. Choose your route at the supply counter after each clear.", 20, Milk, 921);
-        Button(1332, 163, 220, 42, game.Shopping && !peek ? "SHOP   [ESC]" : "BACK   [ESC]", Cmd.Close);
+        if (!Practicing) Button(1332, 163, 220, 42, game.Shopping && !peek ? "SHOP   [ESC]" : "BACK   [ESC]", Cmd.Close);
         Bevel(new(32, 218, 1536, 378), new("101922"), true);
         for (int i = 0; i < 76; i++)
             for (int j = 0; j < 18; j++) Box(49 + i * 20, 236 + j * 20, 2, 2, new("26313a"));
@@ -63,7 +64,7 @@ public partial class Machine
             Vector2[] trace = [a, a + new Vector2(10, 0), b - new Vector2(10, 0), b];
             DrawPolyline(trace, Black, 10, true);
             DrawPolyline(trace, c, active ? 6 : 3, true);
-            if (active || ahead)
+            if ((active || ahead) && !settings.Reduced)
             {
                 var v = trace[1].Lerp(trace[2], time * 1.25f % 1f);
                 Disc(v.X, v.Y, 6, c);
@@ -171,7 +172,7 @@ public partial class Machine
         {
             Button(1142, 636, 393, 70, "CONNECT   [ENTER]", Cmd.Next,
                 canEnter ? "Begin this round. All unspent cash carries over." : "Only lit traces conduct.", color: Orange, size: 29, enabled: canEnter);
-            LeaveNotice(canEnter, 727);
+            if (!Practicing) LeaveNotice(canEnter, 727);
         }
         else Button(1142, 661, 393, 70, "BACK   [G]", Cmd.Close, color: Ivory, size: 26);
     }

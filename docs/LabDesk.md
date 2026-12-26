@@ -8,7 +8,7 @@ Watch two bots face the same boss, find the seeds where they disagree, then trai
 * **Source** — Install the .NET 10 SDK and double-click **Lab.cmd** on Windows. From a terminal in the repository you can also run `dotnet run --project LabDesk -c Release` and open [localhost:4972](http://localhost:4972).
 * Keep the terminal open. Ctrl+C stops the server. If port 4972 is already occupied, close the earlier instance before launching another one.
 
-Each view starts a small example on first visit. Experiments continue while switching views. The bench pauses animation offscreen. **Stop** retains completed study results. Download anything you want to keep before refreshing or closing the tab.
+Live bench, Balance and Evolution start small examples on first visit. Playtests waits for local files. Experiments continue while switching views. The bench pauses animation offscreen. **Stop** retains completed study results. Download anything you want to keep before refreshing or closing the tab.
 
 ## Live bench
 
@@ -53,6 +53,14 @@ dotnet run --project Lab -c Release -- resume dist/lab-9-g6.json 3
 
 The interface trains evolutionary weights. The [CLI](../README.md#run-a-trained-lab-bot) also supports learned purchases and route policies, larger jobs and checkpoint resumption.
 
+## Playtests
+
+Open **Playtests → Import JSON**. Choose one latest desktop export per tester, up to ten files of 4 MiB each. The local service receives the selected files, validates their format and compares each complete current-build result against the selected bot. Change opponents, filter by difficulty or hide retries. Select an attempt and step between machine snapshots to see the inputs, hits, power, cash and actions. Watch the bot on the same seed in Live bench. See [the playtest guide](Playtesting.md) for the recording workflow and limits.
+
+![A synthetic batch illustrating the matched comparison, activity metrics and machine inspector](Playtests.png)
+
+The screenshot uses simulated fixtures. Each attempt counts separately. Anonymous exports can overlap. A bot can see different offers after making different choices. Results describe this sample of attempts. They cannot establish a human population win rate.
+
 ## Build and verify
 
 Run `.\LabDesk\Package.cmd` on Windows to publish a self-contained x64 ZIP under `dist`. The graphical Lab is separate from the [static WebAssembly game demo](../Web/README.md). It needs a local .NET process for simulations. Keep it on loopback.
@@ -70,4 +78,4 @@ npm ci --prefix Web
 node LabDesk/check.mjs
 ```
 
-The UI uses plain JavaScript and SVG. Node is only needed for these browser checks. The server exposes a catalog and three streamed POST routes in [Program.cs](../LabDesk/Program.cs). Each line is one JSON value. The C# tests under `Tests/Desk*.cs` check bot parity, observations, training lineage, checkpoint compatibility and matched statistics. The browser checks exercise the running server, controls, downloads, replay links, cancellation and page widths.
+The UI uses plain JavaScript and SVG. Node is only needed for these browser checks. The server exposes a catalog and four streamed POST routes in [Program.cs](../LabDesk/Program.cs). Each line is one JSON value. The C# tests under `Tests/Desk*.cs` check bot parity, observations, training lineage, checkpoint compatibility and matched statistics. The browser checks exercise the running server, controls, downloads, replay links, cancellation, playtest imports and page widths.

@@ -83,6 +83,72 @@ try {
   await page.waitForFunction(n => document.querySelector('.device.a .read-score')?.textContent.replace(/\D/g,'')===n,points)
   console.log('Evolution, checkpoint, held-out comparison and peak replay passed')
 
+  // Round-trip actual bench snapshots as synthetic recordings. No tester data needed.
+  await view('playtests')
+  const { playtests } = await (await page.request.get(url+'api/catalog')).json()
+  const post = (route,data) => page.request.post(url+'api/'+route,{headers:{'X-Lab':'1'},data})
+  async function recording(seed,mode,bot) {
+    const stream = await post('watch',{seed,mode,bot})
+    const frames = (await stream.text()).trim().split('\n').map(JSON.parse)
+    const shots = frames.map(f=>{
+      const activations=Array(12).fill(0)
+      for(const e of f.result.events) if (e.kind==='Hit') activations[e.slot]++
+      return {round:f.round,shot:f.shot,quota:f.quota,load:f.load,seconds:6,lead:f.hand[f.lead],
+        partner:f.partner==null?null:f.hand[f.partner],rack:f.rack,energy:f.energyBefore,spent:f.result.spent,
+        remaining:f.result.energy,dry:f.result.bypasses,hits:f.result.hits,activations,score:f.result.score,
+        points:f.points,cleared:['Shopping','Won'].includes(f.phase),deckSize:f.deckSize,cash:f.cash}
+    })
+    return {version:playtests.version,seed,mode,outcome:frames.at(-1).phase,partial:false,retry:false,shots,
+      decisions:[{round:1,action:'Reroll',seconds:3,cashDelta:-1,part:null,plan:null,mod:null,core:null,lane:null,added:[],removed:[]}]}
+  }
+  const inputs = get('#playtests [type=file]')
+  const sample = (name,...runs) => ({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify({schema:playtests.schema,runs}))})
+  const demo = await recording(32,'Standard','planner')
+  const close = {...demo,shots:demo.shots.slice(0,1),outcome:'Abandoned'}
+  const rival = await recording(31,'Redline','rookie')
+  const status = get('#playtests .progress')
+  const imported = () => page.waitForFunction(()=>document.querySelector('#playtests .progress').textContent==='Complete')
+  await capture('playtests-empty')
+  await inputs.setInputFiles([sample('alpha.json',demo,close,{...demo,retry:true}),sample('beta.json',rival)])
+  await imported()
+  assert.match(await get('#playtests .totals').textContent(),/2 files .*4 of 4 runs .*3 paired/)
+  assert.equal(await get('#playtests .paired-bars>div').count(),9)
+  await capture('playtests')
+  for (const width of [390,720,1280]) {
+    await page.setViewportSize({width,height:850})
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Playtest overflow at '+width)
+  }
+  await page.setViewportSize({width:1440,height:980})
+  await get('.first-only input').check()
+  assert.match(await get('#playtests .totals').textContent(),/3 of 4 runs .*2 paired/)
+  await get('#playtests [name=mode]').selectOption('Standard')
+  assert.match(await get('#playtests .totals').textContent(),/2 of 4 runs .*1 paired/)
+  await get('.shot-nav .back').click()
+  assert.equal(await get('.shot-nav select').inputValue(),String(demo.shots.length-2))
+  await get('.attempt .strip select').selectOption('1')
+  assert.match(await get('.playtest-title').innerText(),/Abandoned/)
+  assert.equal(await get('.bot-trial').count(),0)
+  await get('#playtests [name=bot]').selectOption('expert')
+  await imported()
+  assert.match(await get('.duel').innerText(),/Expert/)
+  await get('.bot-trial').click()
+  await page.waitForFunction(()=>document.querySelector('#match-id').textContent.includes('Seed 32'))
+  assert.equal(await get('#bench select[name=a]').inputValue(),'expert')
+  await view('playtests')
+  await inputs.setInputFiles(sample('broken.json',{...demo, version:'<script>'}))
+  await get('#playtests .problem').waitFor()
+  assert.match(await status.innerText(),/Previous batch kept/)
+  assert.equal(await get('.paired-bars>div').count(),9)
+  await inputs.setInputFiles(sample('incomplete.json',close))
+  await imported()
+  assert.equal(await get('#playtests .duel').count(),0)
+  assert.equal(await get('#playtests .no-match').count(),1)
+  await get('#playtests .clear').click()
+  assert.ok(await get('.start-test').isVisible())
+  assert.equal((await page.request.post(url+'api/playtests?bot=expert',{data:{}})).status(),403)
+  assert.equal((await post('playtests?bot=expert',{})).status(),400)
+  console.log('Playtest import, matched outcomes, filters, exclusions, corrupt files and clear passed')
+
   await view('balance')
   await get('#balance input[name=count]').fill('500')
   const run = get('#balance .primary')
@@ -91,7 +157,7 @@ try {
   await wait('balance','Stopped')
   for(const width of [390,1280]) {
     await page.setViewportSize({width,height:850})
-    for(const name of ['bench','balance','evolution']) {
+    for(const name of ['bench','balance','evolution','playtests']) {
       await view(name)
       await get('#'+name).waitFor({state:'visible'})
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+' overflow at '+width)

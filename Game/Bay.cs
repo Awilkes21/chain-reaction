@@ -56,6 +56,7 @@ public partial class Machine
         else Text(39, 161, "PATCH BAY", 22, Milk, 145);
         string status = game.BossStatus(ActivePartner.HasValue);
         string message = boss ? status :
+            Practicing ? "Follow the highlighted step below. Esc ends practice." :
             S.Index == 0 ? "Click an OUT jack to switch tracks. Right-click a part to remove." :
             game.Current.Site switch
             {
@@ -191,7 +192,7 @@ public partial class Machine
         }
         if (playingBack) { Flight(); return; }
         var load = game.Round.Load;
-        string hint = trial != null ? $"Test fit    /    {Num(preview!.Score)} → {Num(trial.Score)} points. Place to apply, Esc to cancel." :
+        string hint = trial != null ? $"Test fit    /    {Num(preview!.Score)} → {Num(trial.Score)} points. {(Practicing ? "Place to apply." : "Place to apply, Esc to cancel.")}" :
             load != TestLoad.Normal ? BossHint(r) :
             S.Index == 4 && game.StageBoss.Round.Load == TestLoad.Breaker && r != null && !peek ?
                 BreakerWarning(visible with { Board = r.Board }) :
@@ -287,7 +288,7 @@ public partial class Machine
             return;
         }
         Color tint = Face(chip.Kind);
-        bool set = !playingBack && dropped == s && time - placedAt < .23f;
+        bool set = !settings.Reduced && !playingBack && dropped == s && time - placedAt < .23f;
         var r = new Rect2(x - 63, y - 61, 126, 122);
         if (set) Rim(r.Grow(4), Milk, 4);
         Bevel(r, Ivory);
@@ -317,7 +318,13 @@ public partial class Machine
         Lamp(x - 46, y + 40, dry ? Red : Orange, on);
         int cost = PartCost(chip) + (Heated(chip) ? 1 : 0);
         Text(x - 32, y + 30, $"{cost}E", 17, Heated(chip) ? new Color("9c3014") : Ink, 42, mono);
-        if (dry) Mid(x - 12, y + 31, 30, "!", 16, new Color("9c3014"), mono);
+        if (dry)
+        {
+            Rim(r.Grow(2), Red, 3);
+            float edge = S.HotSlot == s ? y + 55 : y - 75;
+            Box(x - 26, edge, 52, 20, Red);
+            Mid(x - 25, edge, 50, "DRY", 16, Ink, mono);
+        }
     }
 
     static string SlotName(int slot) => slot switch

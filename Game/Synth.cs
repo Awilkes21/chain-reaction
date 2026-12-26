@@ -10,6 +10,7 @@ public sealed partial class Synth
     readonly AudioStreamPlayer[][] voices = new AudioStreamPlayer[Mix.Length][];
     readonly int[] cursor = new int[Mix.Length];
     readonly Dictionary<(Tone Sound, int Pan), AudioStreamWav> samples = [];
+    internal Preferences Levels { get; set; } = new() { Master = 100 };
     bool muted;
     public bool Muted
     {
@@ -62,13 +63,15 @@ public sealed partial class Synth
 
     void Play(Cue cue)
     {
+        float gain = Levels.Gain(cue.Sound is Tone.Click or Tone.Switch or Tone.Seat or Tone.Cash);
+        if (gain <= 0) return;
         int layer = (int)cue.Layer;
         var group = voices[layer];
         var player = group[cursor[layer]];
         cursor[layer] = (cursor[layer] + 1) % group.Length;
         player.Stream = samples[(cue.Sound, cue.Pan)];
         player.PitchScale = Math.Clamp(cue.Pitch, .5f, 1.65f);
-        player.VolumeDb = Mathf.LinearToDb(Mix[layer].Gain * Math.Clamp(cue.Level, .001f, 1f));
+        player.VolumeDb = Mathf.LinearToDb(gain * Mix[layer].Gain * Math.Clamp(cue.Level, .001f, 1f));
         player.Play();
     }
 }

@@ -81,9 +81,14 @@ public partial class Machine
             if (advice.Label != "" && bottom <= 378) Text(x + 16, 377, advice.Label, 16, Amber, 203);
             Register(new(x + 6, 234, 224, 166), Cmd.Info, tip: advice.Tip);
             int price = game.Price(o);
-            Button(x + 14, 403, 206, 41, price == 0 ? "TAKE FREE" : "BUY    $" + price, Cmd.Buy,
-                advice.Tip, i,
-                    price == 0 ? Lime : Ivory, 19, S.Cash >= price);
+            bool full = o.Part != null && !Rack.Bench.Contains(null);
+            bool shortCash = S.Cash < price;
+            string buy = full ? "BENCH FULL" : shortCash ? $"NEED ${price - S.Cash} MORE" :
+                price == 0 ? "TAKE FREE" : "BUY    $" + price;
+            string purchaseTip = full ? $"Sell a spare to make room. Price ${price}. " :
+                shortCash ? $"Costs ${price}. Sell spares for $1 each. " : "";
+            Button(x + 14, 403, 206, 41, buy, Cmd.Buy, purchaseTip + advice.Tip, i,
+                price == 0 ? Lime : Ivory, 19, !shortCash && !full);
         }
         Bevel(new(40, 477, 950, 229), Ink, true);
         string pressLabel = S.PressUsed ? "PRESS USED" : game.RareCell != null ? "PRESS  •  RARE  [C]" : "CELL PRESS  [C]";

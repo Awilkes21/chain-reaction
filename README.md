@@ -10,6 +10,12 @@ Three short challenges use the same C# scoring engine as the desktop game. With 
 
 ## Play on Windows
 
+**Playtest build 0.1.0-alpha** — Extract the entire Windows ZIP and run **ChainReaction.exe**. Press **T** for a guided practice round, **Enter** to start or continue, or **N** for a different seed or difficulty. **Esc** cancels a selection or opens the main menu. See [the playtest guide](docs/Playtesting.md) and [Windows packaging and recovery](docs/Release.md).
+
+![Main menu showing the sample circuit and controls for practice and starting a run](docs/MainMenu.png)
+
+### From source
+
 Double-click **Play.cmd** to build and play. **Editor.cmd** opens the project in Godot .NET. Press **F5** to run it there. These scripts look for Godot 4.8 .NET in the original installation at `C:\Godot\Godot_v4.8-stable_mono_win64`. Set `GODOT4` to the full path of the .NET engine executable for another location.
 
 Install the **.NET 10 SDK** and **Godot 4.8 .NET**. Allow NuGet access on the first restore. The Windows scripts prefer a local SDK in `.godot/sdk10` when present and otherwise use the SDK on PATH. Import `project.godot` in the editor, build the C# project and press F5.
@@ -27,7 +33,7 @@ No service or asset download is needed to play after building. The panels, cable
 
 ## Choose a difficulty
 
-A fresh install starts on **Standard**. Earlier saves continue on **Classic**. Open **New Run** and click a setting or use ← / →. **Retry Seed** uses the selected difficulty with the current seed. Choose **New Run** for another seed, or type a number and click **Play Seed**. Starting replaces the autosave. Esc cancels.
+A fresh install starts on **Standard**. Earlier saves continue on **Classic**. Open **New Run** from the menu and click a setting or use ← / →. **Retry Seed** uses the selected difficulty with the current seed. Choose **New Run** for another seed, or type a number and click **Play Seed**. Starting replaces the autosave. Esc cancels.
 
 | Difficulty | Final quota | Base cash per clear | Best for |
 | --- | ---: | --- | --- |
@@ -39,6 +45,8 @@ A fresh install starts on **Standard**. Earlier saves continue on **Classic**. O
 The opening three rounds are shared. Press **F** from the first shot to see all three bosses, their quotas and how to prepare with your current equipment. Standard, Overtime and Redline have 25 possible late boss pairs. Try **seed 32** for Circuit Breaker and Tax Collector. See [boss forecasts and encounter results](docs/Bosses.md) and the [original difficulty study](docs/Difficulty.md).
 
 ## A first circuit
+
+Practice Circuit uses its own copy of Standard seed 15. Follow the highlighted controls to clear a round, buy a part and choose a route. Press Esc to skip. Your own run, undo history and playtest log stay intact.
 
 1. Pick a positive cell. Follow the bright cables left to right. Bias adds four, then Gain doubles the result. An empty socket passes the pulse through.
 2. Try **Plain 8**. Bias → Gain scores 36 including Focus. Hover Dynamo after Gain for 44, or Fork for 24 on A and 12 on B. Either addition earns the first order. Later, Relay on the new branch turns 12 into 36, for 60 total.
@@ -120,6 +128,8 @@ Press **V** to replay the last firing or **H** to watch the best shot so far. Ea
 
 | Action | Input |
 | --- | --- |
+| Main menu | Esc or Menu. Enter resumes, T opens practice, N sets up a run, O opens settings, D opens Playtest Data |
+| Accessibility | F11 toggles fullscreen. Settings controls volume, motion, shake and game zoom. Move to an edge to pan above 100% |
 | Move or swap a part | Drag, or click a part then its destination. Hover to forecast. |
 | Return a part | Right-click on its body |
 | Change path | Click an OUT jack. Fork feeds both tracks. |
@@ -143,7 +153,7 @@ Press **V** to replay the last firing or **H** to watch the best shot so far. Ea
 | Leave shop | Route Grid or Enter. Select a lit station with the mouse, ↑ / ↓ or its displayed number, then Connect or Enter |
 | Replay a seed | New Run, then Retry Seed or type up to eight digits and click Play Seed |
 
-The single autosave lives at `user://shift-v1.json` (normally `%APPDATA%\Godot\app_userdata\Chain Reaction\shift-v1.json`). The game writes settled actions via a temporary file and resumes on launch. Firing commits the result before animation. The file name stays the same for older saves. Version 2 preserves existing round-two contracts and assigns stable Jitter identities. Saves without a difficulty field keep the original Classic quotas, payouts and bosses. Saves from before the expanded boss pool keep their original lineup until the run ends. Existing saves already in a shop receive the new draft benefit at the next eligible shop. The desktop save includes the current run's shot recordings. Older saves start recording with the next firing. Undo history, playback position, highlighted cell and presentation preferences are session state. Starting a fresh run replaces the save and its recordings.
+The active autosave lives at `user://shift-v1.json` (normally `%APPDATA%\Godot\app_userdata\Chain Reaction\shift-v1.json`). The game writes settled actions via a temporary file and offers Continue on launch. The previous valid save is kept as a rolling backup. Firing commits the result before animation. The file name stays the same for older saves. Version 2 preserves existing round-two contracts and assigns stable Jitter identities. Saves without a difficulty field keep the original Classic quotas, payouts and bosses. Saves from before the expanded boss pool keep their original lineup until the run ends. Existing saves already in a shop receive the new draft benefit at the next eligible shop. The desktop save includes the current run's shot recordings. Older saves start recording with the next firing. Undo history, playback position and highlighted cell are session state. Display, sound, speed, zoom, motion and opt-in recording preferences persist locally. Starting a fresh run replaces the save and its recordings.
 
 ## Open the graphical Lab
 
@@ -151,7 +161,7 @@ Double-click **Lab.cmd** on Windows with the .NET 10 SDK, or run `dotnet run --p
 
 ![Planner and Reinforced wired differently against Circuit Breaker, with a Gain activation selected](docs/LabBench.png)
 
-Start on **Live bench** and jump to round 6. Select a part to see its first activation, then switch to **Decisions** to see the hand and purchases. **Balance** compares bots on matched seeds and links the results to replays. **Evolution** trains Expert variants, traces their ancestry and lets you test the champion on separate seeds. Each tab starts a small example on first visit. [See the illustrated Lab guide](docs/LabDesk.md) for the metrics, report downloads and training workflow.
+Start on **Live bench** and jump to round 6. Select a part to see its first activation, then switch to **Decisions** to see the hand and purchases. **Balance** compares bots on matched seeds and links the results to replays. **Evolution** trains Expert variants, traces their ancestry and lets you test the champion on separate seeds. **Playtests** imports optional desktop recordings and compares completed attempts against bots on matched seeds. The other tabs start small examples on first visit. [See the illustrated Lab guide](docs/LabDesk.md) for the metrics, report downloads and training workflow.
 
 ## Run a trained Lab bot
 

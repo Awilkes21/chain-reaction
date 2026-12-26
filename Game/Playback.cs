@@ -7,7 +7,7 @@ namespace Works;
 
 public partial class Machine
 {
-    readonly ShotReel reel = new();
+    ShotReel reel = new();
     List<RoundStat> history => reel.History;
     Result? best => reel.Peak?.Result.Score == S.Best ? reel.Peak.Result : null;
     int bestRound => reel.Peak?.Round ?? 0;
@@ -27,13 +27,15 @@ public partial class Machine
         string snapshot = Saves.Encode(live);
         last = live.Fire(selected, partner);
         reel.Capture(snapshot, selected, partner, last);
+        if (!Practicing) playtest?.Shot(live, reel.Clips[^1].Source, selected, partner, last);
         if (live.Shopping) PrepareAdvice();
+        picked = false;
         Save();
         held = -1;
         deckIndex = 0;
         reviewing = false;
         BeginClip(reel.Clips.Count - 1);
-        if (speed == 3) FinishShot();
+        if (speed == 3 || settings.Reduced) FinishShot(true);
     }
 
     void Replay(Cmd action, int round)
@@ -62,7 +64,7 @@ public partial class Machine
         paused = false;
         playTime = shake = cursor = 0;
         synth.Stop();
-        if (reviewing || speed != 3) synth.Play(Tone.Fire);
+        if (reviewing || speed != 3 && !settings.Reduced) synth.Play(Tone.Fire);
     }
 
     void FinishShot(bool skipped = false)
@@ -168,7 +170,7 @@ public partial class Machine
     void PlaybackCommand(Cmd command, int id = 0)
     {
         if (command == Cmd.Skip) { FinishShot(true); return; }
-        if (command == Cmd.Sound && !audit) synth.Muted = !synth.Muted;
+        if (command == Cmd.Sound && !audit) ToggleMute();
         if (!reviewing) return;
         switch (command)
         {

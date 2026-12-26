@@ -50,9 +50,20 @@ public static class Saves
 
     public static void Write(Run run, string path) => WriteEncoded(Encode(run), path);
 
-    public static void WriteEncoded(string json, string path)
+    public static void WriteEncoded(string json, string path) => WriteEncoded(json, path, null);
+
+    internal static void WriteEncoded(string json, string path, string? previous)
     {
-        File.WriteAllText(path + ".tmp", json);
-        File.Move(path + ".tmp", path, true);
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, json);
+            if (previous != null) File.Replace(temporary, path, previous);
+            else File.Move(temporary, path, true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
     }
 }

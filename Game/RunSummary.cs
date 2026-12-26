@@ -22,7 +22,7 @@ public partial class Machine
 
         // The clips are optional. A run resumed from an older snapshot still has
         // accurate totals and its final round, even without the earlier traces.
-        float age = speed == 3 ? 1f : time - finishedAt;
+        float age = settings.Reduced || speed == 3 ? 1f : time - finishedAt;
         ProductionChart(age);
         ShiftReceipt(won);
         Line(62, 588, 998, 588, Steel, 2);
@@ -154,6 +154,7 @@ public partial class Machine
             return "Score on A and B to lift the cap. Cross the last OUT jack between shots.";
         if (last?.Events.FirstOrDefault(e => e.Kind == ActionKind.Bypass) is { Part: Part p } dry)
             return $"{Catalog.Parts[p].Name} ran dry at {SlotName(dry.Slot)}. Try a Charged lead or a Dynamo upstream.";
+        if (S.TotalHits == 0) return "No parts fired. Choose the IN switch beside your parts, then follow the bright wire.";
         if (game.Current.Site == Site.Boss) return BossPrep(game.Round.Load);
         if (game.Current.Inspected) return "Meet the order on shot one to avoid losing points at inspection.";
         if (game.Current.Site == Site.Overload) return "Overload raises the quota. Try a service route to improve your machine first.";

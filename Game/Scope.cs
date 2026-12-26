@@ -46,12 +46,12 @@ public partial class Machine
             float f = j % 40 / 40f;
             float amp = (float)marks[i] / max;
             float value = MathF.Sin(6.28f * f) * MathF.Exp(-MathF.Pow((f - .45f) * 4, 2));
-            wave[j] = new(1236 + j, 301 - (5 + amp * 40) * value + 1.3f * MathF.Sin(j * .26f + time * 3));
+            wave[j] = new(1236 + j, 301 - (5 + amp * 40) * value + 1.3f * MathF.Sin(j * .26f + (settings.Reduced ? 0 : time * 3)));
         }
         DrawPolyline(wave, Alpha(Lime, .13f), 8, true);
         DrawPolyline(wave, Lime, 2.4f, true);
         int marker = (int)(((time / 4) % 1) * 317);
-        Disc(wave[marker].X, wave[marker].Y, 3, Lime);
+        if (!settings.Reduced) Disc(wave[marker].X, wave[marker].Y, 3, Lime);
         if (r != null)
         {
             Text(1240, 216, "+" + Num(r.Score), 43, tint, 192, mono);
@@ -101,8 +101,9 @@ public partial class Machine
         }
         Register(meter, Cmd.Info, tip: energyTip);
         string note = r?.Limited == true ? "Safety limit reached. Inspect the log." :
-            r?.Bypasses > 0 ? "Dry parts pass through unchanged." :
+            r?.Bypasses > 0 ? $"DRY at {SlotName(r.Events.First(e => e.Kind == ActionKind.Bypass).Slot)}   /   Signal passes unchanged." :
             peek ? "Round complete." :
+            r?.Hits == 0 ? "No hits. Check the IN switch." :
             r != null && S.Used < Run.Shots - 1 && S.Points + r.Score < game.Round.Quota && r.Kept == HeldCell.Lead ?
                 partner == null ? "Flywheel keeps this cell. No draw." : S.Pile.Count > 0 ? "Latch keeps the lead. Draw one." : "Latch keeps the lead. Pile empty." :
             r != null && S.Used < Run.Shots - 1 && S.Points + r.Score < game.Round.Quota && r.Kept == HeldCell.Partner ? "Return path keeps the partner." :
@@ -111,12 +112,15 @@ public partial class Machine
             r?.Events.Any(e => e.Module == Core.Tandem) == true ? "Tandem   /   Same-track copy" :
             partner is int otherIndex ? LinkNote(new Feed(S.Hand[selected], S.Hand[otherIndex])) :
             r?.Events.Any(e => e.Kind == ActionKind.Focus) == true && S.Hand[selected].Trait == Trait.Plain
-                ? "One output gets +50%, or +100% at 5E left." :
+                ? left >= 5 ? "Focus ×2 at 5E or more" : "Focus ×1.5 below 5E" :
             S.Hand[selected].Trait.Describe();
-        if (pay.Speed > 0) Text(1229, 434, $"Speed +${pay.Speed}", 17, Lime, 94);
-        Text(pay.Speed > 0 ? 1330 : 1229, 434, note, 17, r?.Bypasses > 0 ? Red : Pale, pay.Speed > 0 ? 230 : 333);
-        Button(1226, 465, 338, 78, peek ? "BACK TO SHOP" : "FIRE", peek ? Cmd.Peek : Cmd.Fire,
-            "Use the selected cell [Space]. Early clears pay $1 per unused shot.", color: Orange, size: 36);
+        if (pay.Speed > 0 && r?.Bypasses == 0) Text(1229, 434, $"Speed +${pay.Speed}", 17, Lime, 94);
+        Text(pay.Speed > 0 && r?.Bypasses == 0 ? 1330 : 1229, 434, note, 17, r?.Bypasses > 0 ? Red : Pale, pay.Speed > 0 && r?.Bypasses == 0 ? 230 : 333);
+        long deficit = game.Round.Quota - S.Points - (r?.Score ?? 0);
+        bool finalMiss = !peek && S.Used == Run.Shots - 1 && deficit > 0;
+        Button(1226, 465, 338, 78, peek ? "BACK TO SHOP" : "", peek ? Cmd.Peek : Cmd.Fire,
+            finalMiss ? "This is the last shot. Try a link, redraw or change the layout before firing." :
+            "Use the selected cell [Space]. Early clears pay $1 per unused shot.", color: finalMiss ? Red : Orange, size: 36);
         if (!peek)
         {
             for (int j = 0; j < 3; j++)
@@ -124,7 +128,11 @@ public partial class Machine
                 Line(1243 + j * 12, 514, 1254 + j * 12, 490, Ink, 5);
                 Line(1510 + j * 12, 514, 1521 + j * 12, 490, Ink, 5);
             }
-            Text(1441, 495, "[SPACE]", 16, Ink, 69, mono);
+            Mid(1295, 470, 200, "FIRE", 32, Ink, bold);
+            Text(1441, 481, "[SPACE]", 16, Ink, 69, mono);
+            string projection = finalMiss ? $"LAST SHOT   /   {Num(deficit)} SHORT" :
+                deficit > 0 ? $"{Num(deficit)} STILL NEEDED" : "CLEARS QUOTA";
+            Mid(1285, 510, 220, projection, 17, Ink, mono);
         }
     }
 

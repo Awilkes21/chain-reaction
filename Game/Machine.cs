@@ -1,7 +1,6 @@
 using Circuit;
 using Engine = Circuit.Engine;
 using Godot;
-using System.Text.Json;
 using static Works.Synth;
 using ActionKind = Circuit.ActionKind;
 
@@ -12,7 +11,8 @@ public partial class Machine : Node2D
     enum Sheet { None, Guide, Book, Trace, Restart, Draft, Grid, Kits, Press, Bosses }
     enum Cmd
     {
-        None, Info, Help, Close, Book, Trace, Last, Restart, New, Retry, Seeded, Level, Speed, Sound,
+        None, Menu, Resume, Learn, Options, Research, Quit, Adjust, ExportLog, OpenFolder, DeleteLog, ConfirmDelete, Diagnostics, EndPractice,
+        Info, Help, Close, Book, Trace, Last, Restart, New, Retry, Seeded, Level, Speed, Sound,
         Pick, Slot, Jack, Inlet, Undo, Fire, Redraw, Next, Buy, Reroll, Service, Deck,
         Sell, Peek, Page, Skip, Link, Draft, Offer, Add, Replace, Splice, Pile, Grid, Station, Alternate, Wiring, Kits, Installed, Install,
         Press, Operation, Material, Reverse, CommitPress, Bosses, Replay, ReplayRound, Highlight, Pause, Scrub, Cycle, Loop, Rate, Rewind
@@ -63,22 +63,11 @@ public partial class Machine : Node2D
         if (capture && captureDemo) file = ProjectSettings.GlobalizePath("res://.godot/audit-win.json");
         Grain();
         synth = new(this) { Muted = audit };
-        if (!audit && File.Exists(file))
-        {
-            try
-            {
-                string save = File.ReadAllText(file);
-                live = Saves.Decode(save);
-                if (!reel.Restore(save, live)) Notify("Saved run loaded. Earlier replays were incompatible.");
-                last = reel.Clips.LastOrDefault()?.Result;
-            }
-            catch (Exception e) when (e is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
-            {
-                GD.PushWarning(e.Message);
-                Notify("Save could not be read. Starting a new shift.");
-            }
-        }
+        RestoreShift();
+        started = live != null;
         live ??= audit ? new Run(27, Difficulty.Classic) : new Run(FreshSeed(), Difficulty.Standard);
+        if (!audit && !capture) BootConsole();
+        if (live.Shopping) PrepareAdvice();
         ResetHand();
         if (capture)
         {
@@ -93,13 +82,11 @@ public partial class Machine : Node2D
 
     void Save()
     {
-        if (audit || capture) return;
-        try { Saves.WriteEncoded(reel.Encode(live), file); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            GD.PushWarning(e.Message);
-            Notify("Save failed. Check the user data folder.");
-        }
+        if (capture || Practicing) return;
+        playtest?.Observe(live);
+        if (audit) return;
+        started = true;
+        PersistShift();
     }
 
     void Notify(string s) { notice = s; noticeTime = 2.8f; }
@@ -116,6 +103,8 @@ public partial class Machine : Node2D
     {
         float dt = (float)delta;
         time += dt;
+        playtest?.Tick(dt, focused && !playingBack && !InMenu && !Practicing);
+        PanViewport(dt);
         hoverTime += dt;
         noticeTime -= dt;
         shake = Math.Max(0, shake - 22 * dt);
@@ -140,12 +129,15 @@ public partial class Machine : Node2D
         if (capture) return;
         if (input is InputEventKey { Pressed: true, Echo: false } key)
         {
+            if (!InMenu && !Practicing) playtest?.Activity();
             KeyPress(key.Keycode, key.ShiftPressed);
             QueueRedraw();
         }
         if (input is InputEventMouse m)
         {
-            mouse = GetCanvasTransform().AffineInverse() * m.Position;
+            pointer = m.Position;
+            mouse = GetCanvasTransform().AffineInverse() * pointer;
+            if (!InMenu && !Practicing && input is InputEventMouseButton { Pressed: true }) playtest?.Activity();
             hoverTime = 0;
             if (playingBack && pressed.Action == Cmd.Scrub && input is InputEventMouseMotion) Scrub(mouse.X);
             if (input is InputEventMouseMotion && pressed.Action == Cmd.Slot &&
@@ -159,6 +151,12 @@ public partial class Machine : Node2D
     void Click(MouseButton button, bool press)
     {
         var hit = At(mouse);
+        if (Practicing && press && button == MouseButton.Right)
+        {
+            if (!playingBack && hit.Action is Cmd.Pick or Cmd.Link) Act(Cmd.Link, hit.Id);
+            return;
+        }
+        if (InMenu && press && button == MouseButton.Right) { KeyPress(Key.Escape); return; }
         if (playingBack && button != MouseButton.Left) return;
         if (press && button == MouseButton.Right)
         {
@@ -200,17 +198,21 @@ public partial class Machine : Node2D
 
     void KeyPress(Key key, bool shift = false)
     {
+        if (key == Key.F11) { ChangePreferences(settings with { Fullscreen = !settings.Fullscreen }); return; }
         if (playingBack)
         {
             PlaybackKey(key);
             return;
         }
+        if (Practicing && (key == Key.Escape || key == Key.Enter && Step == Lesson.Done)) { EndPractice(); return; }
+        if (InMenu && sheet == Sheet.None) { MenuKey(key); return; }
         if (key == Key.Escape)
         {
             if (sheet != Sheet.None) sheet = Sheet.None;
             else if (peek) peek = false;
             else if (held != -1 || dragging) { held = -1; dragging = false; pressed = default; }
             else if (partner != null) { partner = null; Refresh(); }
+            else Act(Cmd.Menu);
             return;
         }
         if (sheet is Sheet.None or Sheet.Trace && key is Key.V or Key.H)
@@ -242,7 +244,7 @@ public partial class Machine : Node2D
         {
             if (sheet == Sheet.Grid)
             {
-                if (key == Key.G) sheet = Sheet.None;
+                if (key == Key.G && !Practicing) sheet = Sheet.None;
                 else if (key is Key.Left or Key.Right or Key.H)
                     Act(Cmd.Wiring, key == Key.Right || key == Key.H && !hardwire ? 1 : 0);
                 else if (key == Key.Tab) Act(Cmd.Book);
@@ -268,6 +270,7 @@ public partial class Machine : Node2D
             if (sheet == Sheet.Restart)
             {
                 if (key is >= Key.Key0 and <= Key.Key9 && seedEntry.Length < 8) seedEntry += (int)(key - Key.Key0);
+                if (key == Key.Enter) Act(seedEntry.Length == 0 ? Cmd.New : Cmd.Seeded);
                 if (key == Key.Backspace && seedEntry.Length > 0) seedEntry = seedEntry[..^1];
                 if (key is Key.Left or Key.Right)
                 {
@@ -311,6 +314,7 @@ public partial class Machine : Node2D
 
     void Move(int a, int b)
     {
+        if (Practicing && !PracticeMove(a, b)) { held = -1; return; }
         if (Change(game.Swap(a, b), Tone.Seat))
         {
             held = -1;
@@ -328,6 +332,8 @@ public partial class Machine : Node2D
             PlaybackCommand(action, id);
             return;
         }
+        if (Practicing && !PracticeAllows(action, id)) return;
+        if (ConsoleAction(action, id)) return;
         if (peek && action is Cmd.Slot or Cmd.Jack or Cmd.Inlet) { Notify("Rewire at the start of the next round."); return; }
         switch (action)
         {
@@ -341,6 +347,9 @@ public partial class Machine : Node2D
             case Cmd.Retry:
             case Cmd.Seeded:
                 game = new(action == Cmd.Retry ? S.Seed : action == Cmd.Seeded ? uint.Parse(seedEntry) : FreshSeed(), sheet == Sheet.Restart ? pendingLevel : S.Difficulty);
+                SetPage(Page.Off);
+                started = true;
+                playtest?.NewRun(live, action == Cmd.Retry);
                 finishedAt = -10;
                 sheet = Sheet.None;
                 reel.Clear();
@@ -369,8 +378,8 @@ public partial class Machine : Node2D
                 sheet = Sheet.Trace;
                 break;
             case Cmd.Page: page = Math.Clamp(page + id, 0, TracePages - 1); break;
-            case Cmd.Speed: speed = (speed + 1) % Rates.Length; break;
-            case Cmd.Sound when !audit: synth.Muted = !synth.Muted; break;
+            case Cmd.Speed: ChangePreferences(settings with { Speed = (speed + 1) % Rates.Length }); break;
+            case Cmd.Sound when !audit: ToggleMute(); break;
             case Cmd.Link when game.Playing && id < S.Hand.Count:
                 held = -1;
                 if (partner == id || (partner != null && selected == id)) partner = null;
@@ -389,6 +398,7 @@ public partial class Machine : Node2D
                 partner = null;
                 held = -1;
                 selected = id;
+                if (Practicing) picked = true;
                 Refresh();
                 break;
             case Cmd.Slot when game.Playing:
@@ -477,6 +487,7 @@ public partial class Machine : Node2D
             case Cmd.Station or Cmd.Alternate when sheet == Sheet.Grid:
                 hardwire = action == Cmd.Alternate;
                 stationId = id;
+                if (Practicing) routed = true;
                 break;
             case Cmd.Wiring when sheet == Sheet.Grid:
                 if (game.Grid.Find(stationId) is not { Site: Site.Core } focus || focus.Index <= S.Index) return;

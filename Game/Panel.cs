@@ -45,22 +45,28 @@ public partial class Machine
     public override void _Draw()
     {
         targets.Clear();
-        if (shake > 0) DrawSetTransform(new(MathF.Sin(time * 250) * shake, MathF.Cos(time * 300) * shake));
+        float kick = shake * settings.Impact;
+        if (kick > 0) DrawSetTransform(new(MathF.Sin(time * 250) * kick, MathF.Cos(time * 300) * kick));
         Box(-10, -10, 1620, 920, Ink);
-        Bevel(new(14, 12, 1572, 122), Case);
-        Header();
-        TryPlacement();
-        if (sheet == Sheet.Grid) Dispatch();
-        else if (Workbench)
+        if (InMenu) DrawConsole();
+        else
         {
-            Bay();
-            Instrument();
-            Trays();
+            Bevel(new(14, 12, 1572, 122), Case);
+            TryPlacement();
+            Header();
+            if (sheet == Sheet.Grid) Dispatch();
+            else if (Workbench)
+            {
+                Bay();
+                Instrument();
+                Trays();
+            }
+            else if (game.Shopping) Storefront();
+            else Summary();
+            if (playingBack) Transport();
+            else if (Practicing) PracticeBanner();
+            else Footer();
         }
-        else if (game.Shopping) Storefront();
-        else Summary();
-        if (playingBack) Transport();
-        else Footer();
         if (sheet is not (Sheet.None or Sheet.Grid)) SheetView();
         if (dragging && proposed == null && pressed.Action == Cmd.Slot && Rack.At(pressed.Id) is Chip chip)
         {
@@ -72,12 +78,15 @@ public partial class Machine
         Input.SetDefaultCursorShape(hover.Action is Cmd.None or Cmd.Info ? Input.CursorShape.Arrow : Input.CursorShape.PointingHand);
         if (noticeTime > 0)
         {
-            Bevel(new(370, 773, 860, 52), Black);
-            Mid(380, 786, 840, notice, 22, Amber);
+            var center = VisiblePanel.GetCenter().X;
+            float top = Math.Min(773, VisiblePanel.End.Y - 85);
+            Bevel(new(center - 430, top, 860, 52), Black);
+            Mid(center - 420, top + 13, 840, notice, 22, Amber);
         }
         else if (proposed == null && !dragging && !playingBack && hoverTime > .37f && !string.IsNullOrEmpty(hover.Tip))
         {
-            float x = Math.Clamp(mouse.X + 18, 16, 1170), y = mouse.Y + 28;
+            var bounds = VisiblePanel;
+            float x = Math.Clamp(mouse.X + 18, bounds.Position.X + 16, bounds.End.X - 424), y = mouse.Y + 28;
             var note = hover.Tip;
 
             float h = 41;
@@ -88,7 +97,7 @@ public partial class Machine
                 { h += 23; row = ""; }
                 row += " " + word;
             }
-            if (y + h > 884) y = Math.Max(16, mouse.Y - h - 14);
+            if (y + h > bounds.End.Y - 16) y = Math.Max(bounds.Position.Y + 16, mouse.Y - h - 14);
             Bevel(new(x, y, 406, h), Ivory);
             Box(x, y, 6, h, Orange);
             Wrap(x + 18, y + 9, 372, note, 19, Ink);
@@ -120,9 +129,14 @@ public partial class Machine
         Text(524, 32, "OUTPUT", 16, Amber, 109, mono);
         Digits(529, 57, 228, display, playingBack && Paid && clip.Cleared ? Lime : Amber);
         Text(774, 39, "QUOTA", 17, Pale, 90, mono);
+        if (game.Playing && !playingBack)
+            Text(840, 39, $"{Num(game.Round.Quota - S.Points)} TO GO", 16, Amber, 111, mono);
         Text(773, 56, Num(game.Round.Quota), 30, Milk, 170, mono);
+        long potential = game.Playing && !playingBack ? (trial ?? preview)?.Score ?? 0 : 0;
         for (int i = 0; i < 22; i++) Box(776 + 7.7f * i, 99, 6, 9,
-            i < 22d * display / game.Round.Quota ? Lime : Steel);
+            i + 1 <= 22d * display / game.Round.Quota ? Lime :
+            i + 1 <= 22d * (display + potential) / game.Round.Quota ? Amber : Steel);
+        Register(new(769,31,184,83),Cmd.Info,tip:"Green shows points earned. Amber adds the current preview. Meet the quota in three shots.");
         Text(997, 31, "SHOTS LEFT", 17, Pale, 136);
         for (int i = 0; i < Run.Shots; i++)
         {
@@ -146,7 +160,7 @@ public partial class Machine
         bool recent = !playingBack && last != null && time - finishedAt < 4;
         Button(1276, 78, 77, 36, recent ? $"+{Num(last!.Score)}" : "LOG [L]", Cmd.Last, "Inspect the last firing [L].", color: recent ? Lime : null, size: 16, enabled: last != null);
         Button(1362, 78, 90, 36, "REPLAY [V]", Cmd.Replay, "Watch the last shot [V] or best shot [H]. Browse the whole run with ↑ and ↓.", color: last != null ? Sky : null, size: 16, enabled: last != null);
-        Button(1461, 78, 87, 36, "NEW RUN", Cmd.Restart, "Start over or retry this seed.", size: 16);
+        Button(1461, 78, 87, 36, "MENU", Cmd.Menu, "Resume, change settings, start a new run or export a playtest [Esc].", size: 16);
     }
 
     void Footer()
@@ -157,7 +171,12 @@ public partial class Machine
         BossStrip();
         var cores = Enum.GetValues<Core>().Where(c => (game.Cores & c) != 0).ToArray();
         bool offers = game.KitOffers.Count > 0;
-        if (S.Plans.Count + cores.Length == 0 && S.Mods == Mod.None && !offers)
+        if (S.Phase is Phase.Won or Phase.Lost && playtest?.Count > 0)
+        {
+            Button(347,831,240,39,"PLAYTEST DATA",Cmd.Research,"Export local recordings or diagnostics.",color:Sky);
+            Text(612,841,settings.Logging ? "Run recorded locally. Export to share." : "History available. Recording is off.",18,Pale,427);
+        }
+        else if (S.Plans.Count + cores.Length == 0 && S.Mods == Mod.None && !offers)
             Text(347, 842, "Reach the quota in three shots to open the shop. Clear nine rounds to win.", 18, Pale, 690);
         else
         {
@@ -198,7 +217,7 @@ public partial class Machine
         }
         Text(1350, 828, S.Difficulty.ToString().ToUpperInvariant(), 16, S.Difficulty == Difficulty.Redline ? Orange : Amber, 192, mono);
         Text(1350, 851, $"SEED  {S.Seed:00000000}", 17, Pale, 194, mono);
-        Register(new(1347, 823, 199, 53), Cmd.Info, tip: "Use New Run to change difficulty or replay this seed.");
+        Register(new(1347, 823, 199, 53), Cmd.Restart, tip: "Set up a run, change difficulty or replay this seed.");
         Screw(1565, 850);
     }
 
@@ -253,7 +272,7 @@ public partial class Machine
             else if (matches) Rim(shell.Grow(4), Sky, 2);
             for (int k = 0; k < 7; k++) Box(x + 24 + k * 13, 762, 8, 16, Amber.Darkened(.22f));
             float y = chosen ? 639 : Over(shell) ? 643 : 648;
-            if (chosen && playingBack) y += 10 * Math.Min(1, playTime * 12);
+            if (chosen && playingBack && !settings.Reduced) y += 10 * Math.Min(1, playTime * 12);
             Bevel(new(x + 2, y, 128, 119), chosen ? Milk : Ivory.Darkened(.1f));
             Box(x + 6, y + 5, 120, 25, tint == Ivory ? Steel : tint);
             if (cell.Bond is Trait bond)

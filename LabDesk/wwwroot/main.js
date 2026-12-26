@@ -2,16 +2,19 @@ import { $, $$ } from './shared.js'
 import { bench } from './bench.js'
 import { balance } from './balance.js'
 import { evolution } from './evolution.js'
+import { playtests } from './playtests.js'
 
 $('#guide').onclick=()=>$('dialog').showModal()
 try {
   const catalog = await (await fetch('/api/catalog')).json()
   const live = bench($('#bench'), catalog)
-  const study=balance($('#balance'), catalog, (args) => {
+  function replay(args) {
     location.hash = 'bench'
     live.start(args)
     window.scrollTo(0,0)
-  })
+  }
+  const study=balance($('#balance'), catalog, replay)
+  playtests($('#playtests'), catalog, replay)
   const opened = new Set()
   const train=evolution($('#evolution'), catalog, (model,seed,mode)=>{
     if(!study.compare(model,seed,mode))return false
@@ -24,7 +27,7 @@ try {
   $('#connection').hidden = true
   function route() {
     let page = location.hash.slice(1)
-    if (!['bench','balance','evolution'].includes(page)) page = 'bench'
+    if (!['bench','balance','evolution','playtests'].includes(page)) page = 'bench'
     for (const link of $$('nav a')) {
       const selected = link.dataset.view === page
       $('#'+link.dataset.view).hidden = !selected

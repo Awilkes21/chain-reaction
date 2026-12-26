@@ -21,7 +21,8 @@ export function download(filename, content, type = 'text/plain') {
 
 export async function stream(api, body, signal, receive) {
   const response = await fetch('/api/' + api, {
-    method: 'POST', headers: {'Content-Type':'application/json','X-Lab':'1'}, body: JSON.stringify(body), signal
+    method: 'POST', headers: {'Content-Type':'application/json','X-Lab':'1'},
+    body: body instanceof Blob ? body : JSON.stringify(body), signal
   })
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
   let pending = '', count = 0

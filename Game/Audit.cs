@@ -18,11 +18,13 @@ public partial class Machine
             }
             else await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         }
+        Vector2I pixels = default;
         async Task Snap(string name)
         {
             await Frame();
             if (DisplayServer.GetName() == "headless") return;
             using var image = GetViewport().GetTexture().GetImage();
+            pixels = image.GetSize();
             var err = image.SavePng($"res://.godot/{name}.png");
             if (err != Error.Ok) throw new IOException(err.ToString());
         }
@@ -45,7 +47,32 @@ public partial class Machine
         {
             await Frame();
             if (!synth.Muted) throw new Exception("Audit must run silently");
+            CheckRecovery();
+            if (OS.GetCmdlineUserArgs().Contains("--check-sizes") && DisplayServer.GetName() != "headless")
+            {
+                foreach (int h in new[] { 720, 1080, 1440 })
+                {
+                    // Windows may clamp a large launch window to the monitor's
+                    // work area. Check the actual render target after resize.
+                    var size = new Vector2I(h * 16 / 9, h);
+                    GetWindow().Size = size;
+                    await Frame();
+                    await Snap($"bay-{h}");
+                    if (pixels != size) throw new Exception($"Expected {size}, got {pixels}");
+                    Tap(109,680);
+                    if (selected != 0) throw new Exception($"Cell hit area at {size}");
+                    ResetHand();
+                    GD.Print($"Rendered and selected a cell at {size}.");
+                }
+            }
+            await CheckFrontPanel(Frame, Snap, (x,y) => Tap(x,y));
             await Snap("bay");
+            if (OS.GetCmdlineUserArgs().Contains("--panels-only"))
+            {
+                GD.Print("Panel audit passed.");
+                GetTree().Quit();
+                return;
+            }
             KeyPress(Key.G);
             await Frame();
             Tap(1476, 414);
@@ -200,7 +227,7 @@ public partial class Machine
             await Snap("victory");
             var settled = Saves.Encode(game);
             var saved = reel.Encode(game);
-            Saves.WriteEncoded(saved, ProjectSettings.GlobalizePath("res://.godot/audit-win.json"));
+            if (OS.HasFeature("editor")) Saves.WriteEncoded(saved, ProjectSettings.GlobalizePath("res://.godot/audit-win.json"));
             if (history.Count != 9 || reel.Clips.Count != S.Fired || !reel.Restore(saved, game) ||
                 best?.Score != S.Best || history.Count != 9 || Saves.Encode(Saves.Decode(saved)) != settled)
                 throw new Exception("End reel restore");

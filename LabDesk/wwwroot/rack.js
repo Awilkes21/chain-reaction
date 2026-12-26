@@ -19,15 +19,18 @@ function module(s,chip,part,frame) {
   </g>`
   const glyph = chip.tripped ? 'OFF' : ['Vault','Delay'].includes(chip.kind) && chip.hits ? num(chip.memory)
     : chip.kind==='Coil' ? '+' + 3*(chip.hits+1) : part.mark
-  return `<g class="unit ${tone(chip.kind)}" data-slot="${s}" tabindex="0" role="button"
-    aria-label="Inspect ${label} ${part.name}" transform="translate(${x(s)} ${y(s)})">
+  const count = frame.activations?.[s]
+  const behavior = count == null ? `tabindex="0" role="button" aria-label="Inspect ${label} ${part.name}"`
+    : `role="img" aria-label="${label} ${part.name}, ${count} hits"`
+  return `<g class="unit ${tone(chip.kind)}${count ? ' fired' : ''}" data-slot="${s}" ${behavior}
+    transform="translate(${x(s)} ${y(s)})">
     <title>${label} · ${safe(part.name)} — ${safe(part.detail)}</title>
     <rect class="rim" x="-42" y="-43" width="84" height="86" rx="3"/>
     <rect class="unit-body" x="-38" y="-39" width="76" height="78" rx="2"/>
     <rect class="cap" x="-35" y="-36" width="70" height="19"/>
     ${svgText(0,-22,'partname',part.name.toUpperCase())}
     <rect x="-30" y="-13" width="60" height="29" fill="#13191e" rx="1"/>
-    ${svgText(0,9,'mark',glyph)}
+    ${svgText(0,9,'mark',count == null ? glyph : chip.tripped ? 'OFF' : count+'×')}
     <circle class="led" cx="-27" cy="27" r="4"/>
     ${svgText(0,31,'socket',label)}
     <path class="jack" d="${chip.kind==='Fork'?'M17 28h4l6 -5m-6 5 6 5':chip.cross?'M17 23l11 9m-11 0 11-9':'M16 28h11m-4-4 5 4-5 4'}"/>
@@ -52,12 +55,13 @@ export function rack(f, parts) {
     wires.set(a+'/'+b,[a,b])
     if(p?.kind==='Fork' && !p.tripped) wires.set(a+'/'+(b^1),[a,b^1])
   }
-  for(const e of f.result.events) if(e.kind==='Travel') {
+  for(const e of f.result?.events || []) if(e.kind==='Travel') {
     const k = e.from+'/'+e.slot
     wires.set(k,[e.from,e.slot])
     active.add(k)
   }
-  return `<svg class="machine" viewBox="0 0 744 218" aria-label="Two tracks of six sockets. Select a component to inspect it.">
+  const label = f.activations ? 'Recorded machine and hits per socket' : 'Two tracks of six sockets. Select a component to inspect it.'
+  return `<svg class="machine" viewBox="0 0 744 218" aria-label="${label}">
     ${[...wires.entries()].map(([k,[a,b]])=>cable(a,b,active.has(k))).join('')}
     ${[-2,-1,12,13].map(s=>`<g class="terminal ${s<0 && f.rack.track===s+2?'primary-in':''}">
       ${svgText(x(s),y(s)-19,'inout',s<0?'IN '+ 'AB'[s+2]:'OUT')}
