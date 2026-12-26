@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Chain Reaction Lab</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="lab.css">
+  <link rel="stylesheet" href="studies.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+<a href="#main" class="skip">Skip to experiment</a>
+<header><div class="shell topline">
+<h1><img src="mark.svg" width="42" height="42" alt="">Chain Reaction <b>Lab</b></h1>
+<nav aria-label="Experiments">
+<a href="#bench" data-view="bench"><svg viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Live bench</a>
+<a href="#balance" data-view="balance"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 18v-6m7 6V4m7 14V8"/></svg>Balance</a>
+<a href="#evolution" data-view="evolution"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="M5 16v-5h14v5M12 8v3"/></svg>Evolution</a>
+</nav>
+<div class="system label"><i></i><span>Local engine</span><button id="guide" aria-label="Lab guide">?</button></div>
+</div></header>
+<main class="shell" id="main">
+<div id="connection" role="status">Connecting to the local simulation…</div>
+<section id="bench" hidden aria-label="Live bench"></section>
+<section id="balance" hidden aria-label="Balance study"></section>
+<section id="evolution" hidden aria-label="Evolutionary training"></section>
+</main>
+<dialog aria-labelledby="guide-heading">
+  <form method="dialog"><button>Close</button></form>
+  <h2 id="guide-heading">Lab guide</h2>
+  <h3>Live bench</h3>
+  <p>Two bots try to clear nine production quotas in three shots per round. Follow their scores on the same seed. If one clears early, its last shot stays visible while the other finishes.</p>
+  <p>Use Space to pause, the arrows to step or a numbered button to jump to a round. Select a part to see its first contact. The inspector summarizes the entire shot. Select a trace row to seek to that instant.</p>
+  <h3>Bot profiles</h3>
+  <p>Rookie, Standard, Deep and Adaptive use the original search. Builder, Planner and Expert use the newer planning and shopping logic. Evolved tunes Expert's preferences. Contextual adds learned shopping decisions. Reinforced also learns route choices.</p>
+  <h3>Balance and evolution</h3>
+  <p>Each tab starts a small example on first visit. Stop a running study to keep its completed results. Select a peak score or a split outcome to replay that seed.</p>
+  <p>Evolution breeds Expert weight variants. A batch winner must beat the champion on separate validation seeds. Use Test vs Expert to compare that champion on fresh seeds and unlock it in Live bench. Small samples are noisy.</p>
+  <p>Results are local to this tab. Download a report or checkpoint before refreshing. Lab never changes your game save.</p>
+</dialog>
+</body></html>

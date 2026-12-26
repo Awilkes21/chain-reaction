@@ -15,6 +15,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lab", "Lab\Lab.csproj", "{7
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ChainReaction", "ChainReaction.csproj", "{B8FFD86A-4098-4893-B81F-C72521B4FCFA}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LabDesk", "LabDesk\LabDesk.csproj", "{8FF0913B-A713-4C7D-A17A-A04863A9074B}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -73,6 +75,18 @@ Global
 		{B8FFD86A-4098-4893-B81F-C72521B4FCFA}.Release|x64.Build.0 = Debug|Any CPU
 		{B8FFD86A-4098-4893-B81F-C72521B4FCFA}.Release|x86.ActiveCfg = Debug|Any CPU
 		{B8FFD86A-4098-4893-B81F-C72521B4FCFA}.Release|x86.Build.0 = Debug|Any CPU
+		{8FF0913B-A713-4C7D-A17A-A04863A9074B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8FF0913B-A713-4C7D-A17A-A04863A9074B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8FF0913B-A713-4C7D-A17A-A04863A9074B}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{8FF0913B-A713-4C7D-A17A-A04863A9074B}.Debug|x64.Build.0 = Debug|Any CPU
+		{8FF0913B-A713-4C7D-A17A-A04863A9074B}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{8FF0913B-A713-4C7D-A17A-A04863A9074B}.Debug|x86.Build.0 = Debug|Any CPU
+		{8FF0913B-A713-4C7D-A17A-A04863A9074B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8FF0913B-A713-4C7D-A17A-A04863A9074B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8FF0913B-A713-4C7D-A17A-A04863A9074B}.Release|x64.ActiveCfg = Release|Any CPU
+		{8FF0913B-A713-4C7D-A17A-A04863A9074B}.Release|x64.Build.0 = Release|Any CPU
+		{8FF0913B-A713-4C7D-A17A-A04863A9074B}.Release|x86.ActiveCfg = Release|Any CPU
+		{8FF0913B-A713-4C7D-A17A-A04863A9074B}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -46,19 +46,28 @@ internal readonly record struct Trial(bool Won, int Progress, int Speed, int Sho
 
 internal static class Evolution
 {
-    internal static TrainingCheckpoint Start(Difficulty mode, uint seed, int size, int batch, int validation)
+    // A null second parent identifies an unchanged survivor. A mutation can
+    // draw the same parent twice. Observe only accepted births, never RNG draws.
+    internal delegate void Birth(Weights first, Weights? second);
+    internal readonly record struct Generation(TrainingCheckpoint Next, Fitness[] Scores,
+        int Leader, Fitness Validation, bool Promoted);
+
+    internal static TrainingCheckpoint Start(Difficulty mode, uint seed, int size, int batch, int validation,
+        Birth? birth = null)
     {
         TrainingCheckpoint.CheckSettings(mode, seed, size, batch, validation);
-        var population = Breed([Weights.Expert], Weights.Expert, size, seed, 0);
+        var population = Breed([Weights.Expert], Weights.Expert, size, seed, 0, birth);
         return new(TrainingCheckpoint.CurrentVersion, mode, seed, batch, validation, 0, Weights.Expert, population);
     }
 
     // Distinct training batches each generation, identical for all contenders.
     // Each worker owns a Run and writes a single indexed outcome.
-    internal static Trial[][] Sample(Weights?[] candidates, Difficulty mode, uint start, int count, int workers)
+    internal static Trial[][] Sample(Weights?[] candidates, Difficulty mode, uint start, int count, int workers,
+        CancellationToken token = default)
     {
         var samples = candidates.Select(_ => new Trial[count]).ToArray();
-        Parallel.For(0, count * candidates.Length, new ParallelOptions { MaxDegreeOfParallelism = workers }, i =>
+        var options = new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = token };
+        Parallel.For(0, count * candidates.Length, options, i =>
         {
             int candidate = i / count, offset = i % count;
             samples[candidate][offset] = Trial.Play(start + (uint)offset, mode, candidates[candidate]);
@@ -69,42 +78,57 @@ internal static class Evolution
     internal static TrainingCheckpoint Train(TrainingCheckpoint state, int generations, int workers,
         Action<TrainingCheckpoint, Fitness, Fitness, bool>? completed = null)
     {
+        foreach (var step in Generations(state, generations, workers))
+        {
+            state = step.Next;
+            completed?.Invoke(state, step.Scores[step.Leader], step.Validation, step.Promoted);
+        }
+        return state;
+    }
+
+    // Both the CLI and the graphical Lab consume this same selection loop.
+    internal static IEnumerable<Generation> Generations(TrainingCheckpoint state, int generations, int workers,
+        Birth? birth = null, CancellationToken token = default)
+    {
         if (generations < 1 || generations > TrainingCheckpoint.MaxTrainingSeeds / state.BatchSize - state.Generation)
             throw new ArgumentException("Use at least one generation and at most one million total training seeds.");
         Fitness Validate(Weights model) => Fitness.Sum(Sample([model], state.Mode, state.ValidationStart,
-            state.ValidationSize, workers)[0]);
+            state.ValidationSize, workers, token)[0]);
 
         // Recompute on resume. A saved score cannot influence selection.
         var validation = Validate(state.Champion);
         for (int g = 0; g < generations; g++)
         {
-            var scores = Sample(state.Population, state.Mode, state.NextStart, state.BatchSize, workers);
-            var ranked = state.Population.Select((model, i) => (model, score: Fitness.Sum(scores[i])))
-                .OrderByDescending(x => x.score).ToArray(); // stable ties favor earlier elites
+            var scores = Sample(state.Population, state.Mode, state.NextStart, state.BatchSize, workers, token)
+                .Select(Fitness.Sum).ToArray();
+            var ranked = Enumerable.Range(0, scores.Length)
+                .OrderByDescending(i => scores[i]).ToArray(); // stable ties favor earlier elites
             var leader = ranked[0];
-            var challenger = leader.model == state.Champion ? validation : Validate(leader.model);
+            var model = state.Population[leader];
+            var challenger = model == state.Champion ? validation : Validate(model);
             bool promoted = challenger.CompareTo(validation) > 0;
-            var champion = promoted ? leader.model : state.Champion;
+            var champion = promoted ? model : state.Champion;
             if (promoted) validation = challenger;
             int size = ranked.Length;
-            var parents = ranked.Take(Math.Max(2, size / 4)).Select(x => x.model).ToArray();
+            var parents = ranked.Take(Math.Max(2, size / 4)).Select(i => state.Population[i]).ToArray();
             int generation = state.Generation + 1;
-            var next = Breed(parents, champion, size, state.Seed, generation);
+            var next = Breed(parents, champion, size, state.Seed, generation, birth);
             state = state with { Generation = generation, Champion = champion, Population = next };
-            completed?.Invoke(state, leader.score, validation, promoted);
+            yield return new(state, scores, leader, validation, promoted);
         }
-        return state;
     }
 
-    private static Weights[] Breed(Weights[] parents, Weights champion, int size, uint seed, int generation)
+    private static Weights[] Breed(Weights[] parents, Weights champion, int size, uint seed, int generation, Birth? birth)
     {
         var rng = new Dice(unchecked((seed ^ 0xa1279f53u) + (uint)generation * 0x85ebca6bu));
         var next = parents.Append(champion).Distinct().ToList();
+        foreach (var survivor in next) birth?.Invoke(survivor, null);
         var pool = next.Select(p => p.Genes()).ToArray();
         for (int attempt = 0; next.Count < size; attempt++)
         {
-            var a = pool[rng.Pick(pool.Length)];
-            var b = pool[rng.Pick(pool.Length)];
+            int first = rng.Pick(pool.Length), second = rng.Pick(pool.Length);
+            var a = pool[first];
+            var b = pool[second];
             var genes = new int[a.Length];
             int forced = rng.Pick(genes.Length);
             for (int j = 0; j < genes.Length; j++)
@@ -120,7 +144,11 @@ internal static class Evolution
                 genes[j] = value;
             }
             var child = Weights.FromGenes(genes);
-            if (!next.Contains(child) || attempt >= size * 8) next.Add(child);
+            if (!next.Contains(child) || attempt >= size * 8)
+            {
+                next.Add(child);
+                birth?.Invoke(next[first], next[second]);
+            }
         }
         return next.ToArray();
     }

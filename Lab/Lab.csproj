@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Logic\Circuit.csproj" />
     <InternalsVisibleTo Include="Circuit.Tests" />
+    <InternalsVisibleTo Include="LabDesk" />
   </ItemGroup>
 
   <PropertyGroup>

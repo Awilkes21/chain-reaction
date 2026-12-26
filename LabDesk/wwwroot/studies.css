@@ -1,0 +1,81 @@
+.study-config,.training-form{flex-wrap:wrap}
+.study-config label,.training-form label,.training-form label:first-child{flex:1 1 100px}
+.training-form label:nth-child(2){flex-basis:140px}
+.setup fieldset{border:0;border-top:1px solid var(--line);padding:0;margin:4px 0 0;min-width:0;width:100%}
+.setup legend{padding:0 10px 0 0}
+.profiles{display:flex;gap:10px;flex-wrap:wrap;margin-top:9px}
+.profiles label{display:flex;flex:0 0 auto!important;align-items:center;text-transform:none;font:15px var(--body);letter-spacing:0;cursor:pointer;color:var(--muted)}
+.profiles label:has(:checked){color:var(--ink)}
+.profiles input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.progress{margin-left:auto;font:15px var(--mono);color:var(--ok)}
+.tablewrap{overflow-x:auto;padding:10px 14px 13px}
+.tablewrap th{background:none;color:var(--muted);font-size:12px}
+.tablewrap td,.tablewrap th{padding:10px 12px;text-align:right}
+.tablewrap td:first-child,.tablewrap th:first-child{text-align:left;font-weight:700}
+.scores td button{border:0;background:none;height:auto;padding:0;color:var(--sky);font:inherit}
+.rating{display:flex;align-items:center;gap:9px;justify-content:space-between;color:var(--ok)}
+.rating i{display:inline-block;width:clamp(70px,10vw,210px);background:var(--deep);height:12px}
+.rating i:before{content:'';display:block;width:var(--value);background:var(--ok);height:100%}
+.baseline{padding:10px 12px 0}
+.study-grid,.evo-body{margin-top:20px;display:grid;grid-template-columns:minmax(0,1.65fr) minmax(325px,1fr);gap:20px;align-items:start}
+.usage select{height:34px;font-size:14px}
+.usage .switches{margin-left:auto}
+.matrix-wrap{overflow:auto;padding:10px 15px}
+.heat{border-spacing:3px;border-collapse:separate}
+.heat th,.heat td{font-size:14px;padding:6px 4px;text-align:center;color:var(--ink);border:0}
+.heat td:first-child,.heat th:first-child{text-align:left;padding-right:10px}
+.heat td:not(:first-child){background:color-mix(in srgb,var(--accent) calc(var(--intensity)*100%),#141a1e);width:9.3%}
+.heat td.lit{color:#100d0b;font-weight:700}
+.heat td.absent{color:#849097}
+.heat td:not(:first-child):hover{outline:1px solid var(--ink)}
+.heat-note,.graph .hint,.ancestry .hint{padding:0 20px 19px}
+.reports{display:grid;gap:18px}
+.reports .panel,.graduate,.traits{padding:20px}
+.reports h2,.traits h2{margin-bottom:12px}
+.columns{display:flex;gap:8px;margin:14px 0 8px;height:136px}
+.columns>div{flex:1;display:flex;flex-direction:column;justify-content:end;gap:4px;font:13px var(--mono);text-align:center}
+.columns i{display:block;background:var(--sky)}
+.columns :nth-child(3n) i{background:var(--accent)}
+.columns span{color:var(--muted)}
+ul{list-style:none;padding:0;margin:0}
+.findings li,.genes li{border-top:1px solid var(--line);padding:10px 0;line-height:1.45;font-size:15px}
+.findings li:last-child{color:var(--muted);font-size:14px;padding-bottom:0}
+.examples,.buttons{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.examples button{font:14px var(--mono);height:30px;color:var(--sky)}
+.evo-body{align-items:stretch}
+.evo-body>.panel{min-width:0}
+.key{display:flex;align-items:center;gap:8px;font:14px var(--mono);color:var(--muted)}
+.key:before{content:'';display:inline-block;background:var(--tone);width:11px;height:11px}
+.strip .key:first-of-type{margin-left:auto}
+.plot{padding:10px 12px}
+.graph select{height:34px;font-size:15px}
+.trend,.tree{width:100%;display:block}
+.trend text,.tree text{font:15px var(--mono);fill:var(--muted)}
+.trend path,.tree path{stroke:#47525d;fill:none}
+.trend polyline{fill:none;stroke-width:3;stroke:currentColor}
+.trend circle{fill:currentColor}
+.trend .training{color:var(--sky)}
+.trend .validation{color:var(--accent)}
+.validation-score{display:flex;gap:17px;align-items:center;font:48px var(--display);color:var(--accent);margin:16px 0}
+.validation-score span{font:16px var(--mono);color:var(--ink)}
+.buttons{margin:18px 0 12px}
+.compare{color:var(--deep);background:var(--accent);border-color:var(--accent)}
+.tree-wrap{max-height:500px;overflow:auto;margin:4px 0 10px;background:var(--deep)}
+.tree-wrap svg{margin:0 auto}
+.tree path{stroke-width:1.5}
+.tree .carry{stroke-dasharray:4 3}
+.tree .ancestor{stroke:var(--accent);stroke-width:2.5}
+.tree .person{stroke:#6b7c85;stroke-width:1.5;fill:#27313a}
+.tree .champ{fill:var(--accent);stroke:#14181c}
+.tree .leader{fill:none;stroke:var(--sky);stroke-width:2}
+.tree g{cursor:pointer}
+.tree g text{fill:var(--ink);font-weight:bold}
+.tree .champ~text,.tree g:hover text,.tree g[aria-pressed=true] text{fill:var(--deep)}
+.tree g:hover .person,.tree g[aria-pressed=true] .person{fill:var(--ink);stroke:var(--ink)}
+.tree g[aria-pressed=true] .person.champ{fill:var(--accent);stroke:var(--ink);stroke-width:3}
+.traits h4{margin:20px 0 8px}
+.genes{font:15px var(--mono);max-height:232px;overflow:auto;margin-bottom:12px}
+.genes li{padding:5px 0}
+.generations{grid-column:1/-1}
+@media(max-width:1050px){.study-grid,.evo-body{grid-template-columns:100%}.strip .key:first-of-type{margin-left:0}}
+@media(max-width:595px){.profiles label{font-size:14px}.profiles input{width:16px;height:16px}.usage .switches,.progress{margin-left:0}.key{font-size:11px}.evo-body .strip h2{width:100%}.matrix-wrap{padding:8px}.heat td,.heat th{font-size:12px}.training-form label,.training-form label:first-child,.training-form label:nth-child(2){flex-basis:40%}}
