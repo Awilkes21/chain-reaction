@@ -1,5 +1,7 @@
 # Difficulty and bot calibration
 
+> Historical study of the original two choices per late boss. New runs use [five choices each](Bosses.md). The published results and fitted policies describe their original rulesets. Repeating these commands on current code can produce different outcomes.
+
 **Classic was too forgiving after round six for bots that know how to shop and edit.** The legacy standard bot won 95.34% of runs that cleared that round. On the new Standard setting it wins 74.06% from the same milestone. Players can see all three boss tests from the first shop and still change a circuit for free. The strongest search routinely beats even Redline. These are results for specific policies. We have no human win-rate estimate.
 
 [Play on Windows](../README.md) · [Engine rules](Engineering.md) · [Earlier deck study](GameplayPass.md) · [Run totals](PressureRuns.csv) · [Round data](PressureRounds.csv)

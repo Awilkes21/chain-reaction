@@ -89,14 +89,20 @@ The no-link comparison `.\Play.cmd lab runs 1000 1` yielded 0 fixed, 495 general
 
 ## Prioritized backlog
 
+The prototype report above covers the original release. Current desktop [playback and run summaries](Playback.md) include a persistent shot history and movie capture. See [boss encounters](Bosses.md) for the expanded roster and latest bot study.
+
 | Priority | Next work | What to observe |
 | --- | --- | --- |
 | P0 | Watch first-time players build and route without coaching | Can they predict the speed reward, a dry hit, an OUT switch, a closed branch and a boss response? Do they spot both opening paths and unused credits? Track early losses and deliberate delays for Gold. |
 | P0 | Listen to the mix on speakers and headphones and exercise longer sessions on Windows | Check repeated hits, sound overlap, focus loss while dragging, save recovery and different DPI settings. |
+| P1 | Validate the [graphical Lab](LabDesk.md) with new viewers | Can they trace a split outcome to an actual action, interpret the heatmap denominator and explain why a validation win may disappear on fresh seeds? |
+| P1 | Watch preparation for the [expanded boss roster](Bosses.md) | Can players predict the opening trip, distinguish IN from OUT for a refund and explain the two stamps? Compare purchases with the forecast open. Check how often Phase Shift or Switchback changes the plan before tuning. |
 | P1 | Measure each core on matched routes and test directed purchases | Separate Foundry from Crossover. Test Echo with Jitter and supported Salvage builds. Observe whether players cut too early and whether they can recognize a good Overload risk. |
+| P1 | Evaluate the replay and score sequence | Can players follow a refund, tell a storage hit from a release, and understand a negative adjustment before checking the log? Check skips, peak volume, sensitivity to shake and readability on dense boards. |
 | P1 | Improve trace filtering and convergence discovery | Try a Bus order, per-socket subtotals and hiding travel events. Check whether players can reconstruct large scores. |
 | P1 | Save preferences, add volume, reduced motion, remapping and keyboard construction | Verify operation without dragging and improve access to the custom-drawn controls. |
-| P2 | Prepare Windows export and a clean-machine test | Verify the distribution and check Linux and macOS typography and inputs. |
-| P2 | Try alternate boss lineups and additional station types | Keep variants that encourage new choices within the existing run length. |
+| P2 | Add saved Lab comparisons and checkpoint import | Preserve experiment settings, model identity and rules revision. Warn about reusing test seeds across training decisions. |
+| P2 | Test Windows packages on clean machines | Verify game and Lab distribution and check Linux and macOS typography and inputs. |
+| P2 | Try additional station types | Keep variants that encourage new choices within the existing run length. |
 
-Known limits include one local save, transient shot history and undo, session-only speed and sound settings, instant spare sales, a fixed two-track board, system fonts and mouse-oriented construction. The project runs from source. There is no packaged executable or cross-platform certification.
+Known limits include one local save, transient shot history and undo, session-only speed and sound settings, instant spare sales, a fixed two-track board, system fonts and mouse-oriented construction. The game and graphical Lab have separate Windows builds. Clean-machine and cross-platform certification remain open.
