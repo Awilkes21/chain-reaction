@@ -19,8 +19,10 @@ internal static class Tactics
         }
     }
 
-    public static Decision Choose(Run game, Skill skill, bool scoreOnly = false, ExpertTrial trial = ExpertTrial.Full)
+    public static Decision Choose(Run game, Skill skill, bool scoreOnly = false,
+        ExpertTrial trial = ExpertTrial.Full, Weights? weights = null)
     {
+        var w = weights ?? Weights.Expert;
         var s = game.S;
         var feeds = Inputs(s.Hand).Where(p => trial != ExpertTrial.Singles || p.Partner == null).ToArray();
         bool rewire = trial != ExpertTrial.LockWiring || s.Used == 0;
@@ -46,12 +48,12 @@ internal static class Tactics
             if (skill == Skill.Builder) return value;
             foreach (var c in shot.Board)
                 if (c is { Kind: Vault or Delay, Memory: > 0 })
-                    value += Math.Min(need, c.Memory) * (c.Kind == Vault ? 145 : 75);
+                    value += Math.Min(need, c.Memory) * (c.Kind == Vault ? w.VaultMemory : w.DelayMemory);
             if (shot.Kept != HeldCell.None) value += need * 4;
-            if (game.Round.Load == TestLoad.Sag && shot.Energy == 0) value += need * 5;
+            if (game.Round.Load == TestLoad.Sag && shot.Energy == 0) value += need * w.RestorePower;
             if (s.Plans.Contains(Plan.Flywheel)) value += Math.Min(4, shot.Energy) * need;
             if (!s.Filled && game.Round.Filled(shot, s.Hand[input.Lead], input.Partner is int j ? s.Hand[j] : null)) value += need * 3;
-            return value + shot.Cash * need * 2;
+            return value + shot.Cash * need * w.Cash;
         }
         void Probe(Layout layout, int i)
         {
