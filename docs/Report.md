@@ -1,6 +1,6 @@
 # Chain Reaction prototype report
 
-For v0.1.0-alpha see the [playtest workflow](Playtesting.md) and [Windows release guide](Release.md). The balance results below are a historical snapshot. See the [current gameplay report](GameplayPass.md) for updated rules, evidence and priorities.
+For v0.1.1-alpha see [optional online sharing](Telemetry.md), the [playtest workflow](Playtesting.md) and [Windows release guide](Release.md). The balance results below are a historical snapshot. See the [current gameplay report](GameplayPass.md) for updated rules, evidence and priorities.
 
 ## What shipped
 

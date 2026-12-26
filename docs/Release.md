@@ -6,7 +6,7 @@ Extract the entire ZIP into a writable folder, then open **ChainReaction.exe**. 
 
 Try **Practice Circuit** with T. F1 opens the guide, M toggles sound and O opens settings from the main menu. Press Esc to return to the menu during a run.
 
-If something goes wrong, open **Playtest Data → Export diagnostics → Open folder**. Review `diagnostics.txt` before sharing it. Include the version shown in-game, the steps you took, the expected result and the actual result. If possible, include a screenshot of the problem. There is no automatic upload. Run history is a separate, opt-in JSON export.
+If something goes wrong, open **Playtest Data → Export diagnostics → Open folder**. Review `diagnostics.txt` before sharing it. Include the version shown in-game, the steps you took, the expected result and the actual result. If possible, include a screenshot of the problem. Diagnostics always stay local. Recording to JSON and [sharing new runs](Telemetry.md) are independent opt-ins.
 
 ## Save recovery
 
@@ -19,6 +19,8 @@ The editor and packaged desktop game use the same local profile. On Windows the 
 | `shift-v1.json.rejected` | Last damaged or incompatible primary replaced by a new save |
 | `preferences.json` | Controls, accessibility preferences and recording permission |
 | `playtests-v1.json` | Local playtest history, separate from the run and backup |
+| `sharing-v1.json` | Online consent, private participant secret and queued uploads. Never share this file. |
+| `sharing-stop` | Fallback withdrawal marker if the sharing file could not be replaced |
 | `runtime-status.json` | Bounded technical fault journal and clean shutdown marker |
 | `exports/diagnostics.txt` | Manually generated diagnostic report |
 
@@ -44,7 +46,9 @@ The check verifies the engine path and template availability. The .NET file-base
 
 Each build uses a fresh staging folder. The tool exports the Windows preset without opening a window or playing audio, includes the exact engine and runtime notices, compresses the game and runs the gameplay audit on the extracted ZIP. The audit uses the dummy audio driver and disposable recovery fixtures. A failed process, missing recovery or gameplay check, or logged engine error during the audit prevents a replacement. See the printed staging path for the logs of a failed attempt.
 
-The outputs for this version are `dist/ChainReaction-0.1.0-alpha-win-x64.zip`, its `.sha256` checksum and its `.audit.log`. Rebuilding the same version replaces those files after verification. No packaging command publishes an artifact or changes Git. This is an unsigned local build.
+For a local collector use `.\tools\Package.cmd --collector http://127.0.0.1:5088`. This creates a separate `-local-win-x64.zip` for the machine running Docker. [Hosted packages](Telemetry.md#host-a-closed-test) take an explicit HTTPS origin. Both run the same silent audit with networking disabled.
+
+The default offline outputs for this version are `dist/ChainReaction-0.1.1-alpha-win-x64.zip`, its `.sha256` checksum and its `.audit.log`. Rebuilding the same version replaces those files after verification. No packaging command publishes an artifact or changes Git. This is an unsigned local build.
 
 ## Manual checks before wider distribution
 

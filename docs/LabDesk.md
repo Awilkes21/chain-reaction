@@ -8,7 +8,7 @@ Watch two bots face the same boss, find the seeds where they disagree, then trai
 * **Source** — Install the .NET 10 SDK and double-click **Lab.cmd** on Windows. From a terminal in the repository you can also run `dotnet run --project LabDesk -c Release` and open [localhost:4972](http://localhost:4972).
 * Keep the terminal open. Ctrl+C stops the server. If port 4972 is already occupied, close the earlier instance before launching another one.
 
-Live bench, Balance and Evolution start small examples on first visit. Playtests waits for local files. Experiments continue while switching views. The bench pauses animation offscreen. **Stop** retains completed study results. Download anything you want to keep before refreshing or closing the tab.
+Live bench, Balance and Evolution start small examples on first visit. Playtests waits for a manual import or a request to load online runs. Experiments continue while switching views. The bench pauses animation offscreen. **Stop** retains completed study results. Download anything you want to keep before refreshing or closing the tab.
 
 ## Live bench
 
@@ -55,7 +55,9 @@ The interface trains evolutionary weights. The [CLI](../README.md#run-a-trained-
 
 ## Playtests
 
-Open **Playtests → Import JSON**. Choose one latest desktop export per tester, up to ten files of 4 MiB each. The local service receives the selected files, validates their format and compares each complete current-build result against the selected bot. Change opponents, filter by difficulty or hide retries. Select an attempt and step between machine snapshots to see the inputs, hits, power, cash and actions. Watch the bot on the same seed in Live bench. See [the playtest guide](Playtesting.md) for the recording workflow and limits.
+For [online playtests](Telemetry.md), use `.\Telemetry.cmd lab` with the collector running. **Playtests → Load online** fetches the latest 20 attempts. **Load older** appends the next group. **Refresh latest** replaces the view and shows any new checkpoints. Rematching uses the same loaded sample. Participants are grouped by resettable IDs. Only the C# process receives the reader secret. Run it on a trusted computer and close the process when finished.
+
+For local recordings open **Playtests → Import JSON**. Choose one latest desktop export per tester, up to ten files of 4 MiB each. The local service receives the selected files, validates their format and compares each complete current-build result against the selected bot. Change opponents, filter by difficulty or hide retries. Select an attempt and step between machine snapshots to see the inputs, hits, power, cash and actions. Watch the bot on the same seed in Live bench. See [the playtest guide](Playtesting.md) for the recording workflow and limits.
 
 ![A synthetic batch illustrating the matched comparison, activity metrics and machine inspector](Playtests.png)
 

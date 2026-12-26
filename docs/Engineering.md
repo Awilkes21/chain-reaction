@@ -11,6 +11,8 @@
 * `Game/ConsoleControls.cs` separates device preferences and playtest consent from the saved run. `Game/Practice.cs` parks the run and replay history, then uses ordinary actions on Standard seed 15. If the opening deck, price or scores change, verify the lesson in `Game/FrontAudit.cs`.
 * `Logic/Playtest.cs` defines the [playtest](Playtesting.md) contract shared by `Game/PlaytestLog.cs` and `LabDesk/HumanStudy.cs`. Check the schema and `Logic/ReleaseInfo.cs` when changing rules or recording formats. `Logic/Recovery.cs` rotates one validated backup. See [release verification](Release.md) for the Windows package and local diagnostics.
 
+* [Online playtests](Telemetry.md) use a separate recorder and durable queue in `Game/RunUploads.cs`. `Collector/Store.cs` serializes changes by participant in PostgreSQL. `LabDesk/OnlineStudy.cs` handles authenticated retrieval and maps IDs to session aliases. The API never runs a bot or participates in scoring.
+
 ## Resolution contract
 
 A board contains 12 sockets, numbered by column, upper then lower. Slot 0 is A1, 1 is B1 and 2 is A2. Inlets use −2 and −1, outlets use 12 and 13. Aggregate bonuses use 14. Shot input and output values are signed 64-bit integers. A deck cell carries its signed value explicitly. Inverse cells use negative values.

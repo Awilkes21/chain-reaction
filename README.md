@@ -10,7 +10,9 @@ Three short challenges use the same C# scoring engine as the desktop game. With 
 
 ## Play on Windows
 
-**Playtest build 0.1.0-alpha** — Extract the entire Windows ZIP and run **ChainReaction.exe**. Press **T** for a guided practice round, **Enter** to start or continue, or **N** for a different seed or difficulty. **Esc** cancels a selection or opens the main menu. See [the playtest guide](docs/Playtesting.md) and [Windows packaging and recovery](docs/Release.md).
+**Playtest build 0.1.1-alpha** — Extract the entire Windows ZIP and run **ChainReaction.exe**. Press **T** for a guided practice round, **Enter** to start or continue, or **N** for a different seed or difficulty. **Esc** cancels a selection or opens the main menu. See [the playtest guide](docs/Playtesting.md) and [Windows packaging and recovery](docs/Release.md).
+
+**Optional playtest collection** — With Docker Desktop running, use `Telemetry.cmd up`, then `Telemetry.cmd game` and `Telemetry.cmd lab` from separate terminals. Choose **Playtest Data → Online Sharing → Share New Runs** before starting a new run. In Lab choose **Playtests → Load online**. Both recording modes default to off. See [local setup, privacy and deployment](docs/Telemetry.md).
 
 ![Main menu showing the sample circuit and controls for practice and starting a run](docs/MainMenu.png)
 
