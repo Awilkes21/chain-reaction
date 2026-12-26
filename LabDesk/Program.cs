@@ -20,6 +20,10 @@ internal static class Desk
 
     public static async Task Main(string[] args)
     {
+        using var online = new OnlineStudy(Environment.GetEnvironmentVariable("CHAIN_TELEMETRY_URL"),
+            Environment.GetEnvironmentVariable("CHAIN_LAB_TOKEN"));
+        // Don't pass the private reader token to a launched browser or configuration providers.
+        Environment.SetEnvironmentVariable("CHAIN_LAB_TOKEN", null);
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
         {
             ContentRootPath = AppContext.BaseDirectory,
@@ -36,7 +40,9 @@ internal static class Desk
         {
             var req = ctx.Request;
             if (req.Host.Host is not ("localhost" or "127.0.0.1" or "[::1]") ||
-                HttpMethods.IsPost(req.Method) && req.Headers["X-Lab"] != "1")
+                HttpMethods.IsPost(req.Method) && (req.Headers["X-Lab"] != "1" ||
+                    req.Headers.TryGetValue("Origin", out var origin) &&
+                    !string.Equals(origin, $"{req.Scheme}://{req.Host}", StringComparison.OrdinalIgnoreCase)))
             {
                 ctx.Response.StatusCode = 403;
                 return;
@@ -51,7 +57,8 @@ internal static class Desk
         {
             bots = Observation.Bots,
             modes = Enum.GetNames<Difficulty>(),
-            playtests = new { schema = PlaytestExport.Current, version = ReleaseInfo.Version, maxBytes = PlaytestExport.MaxBytes },
+            playtests = new { schema = PlaytestExport.Current, version = ReleaseInfo.Version,
+                maxBytes = PlaytestExport.MaxBytes, online = online.Enabled },
             loads = Enum.GetValues<TestLoad>().ToDictionary(load => load.ToString(), load => load.Title()),
             parts = Catalog.Parts.ToDictionary(k => k.Key.ToString(), p =>
                 new { p.Value.Name, p.Value.Mark, p.Value.Detail, p.Value.Cost })
@@ -84,6 +91,12 @@ internal static class Desk
             {
                 foreach (var pair in HumanStudy.Compare(export, bot, token)) emit(pair);
             }, HumanStudy.Read);
+        });
+        app.MapPost("/api/online", (HttpContext ctx) =>
+        {
+            string bot = ctx.Request.Query["bot"].ToString();
+            return Stream<OnlineStudy.Batch, OnlineStudy.Frame>(ctx, (batch, emit, token) =>
+                online.Compare(batch, bot, emit, token), online.Read);
         });
 
         const string address = "http://localhost:4972/";

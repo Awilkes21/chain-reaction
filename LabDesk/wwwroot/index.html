@@ -41,9 +41,10 @@
   <p>Balance and Evolution start a small example on first visit. Stop a running study to keep its completed results. Select a peak score or a split outcome to replay that seed.</p>
   <p>Evolution breeds Expert weight variants. A batch winner must beat the champion on separate validation seeds. Use Test vs Expert to compare that champion on fresh seeds and unlock it in Live bench. Small samples are noisy.</p>
   <h3>Playtests</h3>
-  <p>In the desktop game's Playtest data menu, opt in to Record runs before starting a run. After playing, choose Export JSON and Open folder. In Lab, import the latest file from each tester once. Exports can overlap. Anonymous recordings cannot identify unique players.</p>
+  <p>In the desktop game's Playtest data menu, choose Record runs locally before starting a run. After playing, choose Export JSON and Open folder. In Lab, import the latest file from each tester once. Exports can overlap and carry no participant ID.</p>
   <p>Each complete attempt is matched to a bot on the same seed and difficulty. Partial, unfinished, abandoned and incompatible runs stay available to inspect. Retry attempts repeat the bot result. Change the profile and compare again to test a different opponent.</p>
-  <p>Files go only to this local Lab process. Clear removes the results from this page. Original JSON files stay on disk.</p>
+  <p>Set CHAIN_TELEMETRY_URL and CHAIN_LAB_TOKEN before starting Lab to enable Load online. It brings in the latest 20 uploads. Load older extends the sample. Refresh latest replaces it. Participant numbers group attempts by resettable ID within the current sample.</p>
+  <p>Imported files go only to this local Lab process. Switching opponents keeps the same sample. Clear view removes the results from this page. The original files and online records stay intact.</p>
   <p>Results are local to this tab. Download a report or checkpoint before refreshing. Lab never changes your game save.</p>
 </dialog>
 </body></html>

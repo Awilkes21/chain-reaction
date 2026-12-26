@@ -73,10 +73,17 @@ function behavior(rows) {
   const attempts = rows.map(row=>row.recording)
   const decisions = attempts.flatMap(r=>r.decisions)
   const shots = attempts.flatMap(r=>r.shots)
+  const repeat = new Set()
+  const seen = new Set()
+  for (const {participant} of rows) {
+    if (seen.has(participant)) repeat.add(participant)
+    seen.add(participant)
+  }
   const stat = (label,value)=>`<div>${label}<b>${value}</b></div>`
   return `<div class="panel behavior">
     <div class="strip"><h2>Human activity</h2><span class="label">All ${attempts.length} attempts in view</span></div>
     <div class="readings">
+    ${rows[0].participant ? stat('Participants',seen.size)+stat('2+ attempts',repeat.size) : ''}
     ${stat('Abandoned',count(attempts, r=>r.outcome==='Abandoned'))}
     ${stat('Unfinished',count(attempts, r=>r.outcome==='Active'))}
     ${stat('Retries',count(attempts, r=>r.retry))}
@@ -87,7 +94,7 @@ function behavior(rows) {
     ${stat('Rerolls',count(decisions,d=>d.action==='Reroll'))}
     ${stat('Deck edits',count(decisions,d=>d.added.length+d.removed.length>0))}
     </div>
-    <p class="hint">Includes incomplete recordings. Times count active seconds since the previous shot or logged action. Purchases include parts, blueprints and kits.</p>
+    <p class="hint">${rows[0].participant ? 'Participant counts use resettable IDs. Shared computers and resets can change the count. ' : ''}Includes incomplete recordings. Times count active seconds since the previous shot or logged action. Purchases include parts, blueprints and kits.</p>
   </div>`
 }
 
@@ -105,7 +112,7 @@ function inspect(panel, row, name, catalog, replay) {
   const rival = row.bot ? `Player ${row.player.clears} clears in ${row.player.shots} shots · ${name} ${row.bot.won?'won':'lost'} · ${row.bot.clears} clears · ${row.bot.shots} shots`
     : `Excluded from pairing · ${safe(row.excluded)}`
   panel.innerHTML=`<div class="playtest-title">
-    <div><h3>Seed ${run.seed} · ${run.mode}</h3><p class="hint">Build ${safe(run.version)} · ${run.outcome}${run.retry?' · Retry':''} · ${rival}</p></div>
+    <div><h3>Seed ${run.seed} · ${run.mode}</h3><p class="hint">${row.received?'Received '+safe(row.received)+' UTC · ':''}Build ${safe(run.version)} · ${run.outcome}${run.retry?' · Retry':''} · ${rival}</p></div>
     ${row.bot?`<button class="bot-trial">Watch ${name} vs ${other} ↗</button>`:''}
     </div>
     <div class="attempt-body">
@@ -154,20 +161,26 @@ export function playtests(root, catalog, replay) {
   const limit=catalog.playtests
   root.innerHTML=`<div class="setup test-tools">
     <input type="file" multiple hidden accept=".json,application/json" aria-label="Playtest files">
-    <button class="primary import">Import JSON</button>
+    <button class="primary online" ${limit.online?'':'hidden'}>Load online</button>
+    <button class="import ${limit.online?'':'primary'}">Import JSON</button>
     <label>Bot opponent<select name="bot">${options(catalog.bots,'standard')}</select></label>
     <label>Difficulty<select name="mode" disabled>${options(['All',...catalog.modes],'All')}</select></label>
+    <label hidden>Build<select name="build"></select></label>
     <label class="first-only"><input type="checkbox" disabled>Hide retries</label>
-    <button class="clear" disabled>Clear</button>
+    <button class="clear" disabled>Clear view</button>
   </div>
-  <div class="runhead"><h2>Playtests</h2><span class="label totals"></span><span class="progress" role="status"></span></div>
+  <div class="runhead"><h2>Playtests</h2><span class="label totals"></span>
+    <button class="older" hidden>Load older</button>
+    <span class="progress" role="status"></span></div>
   <div class="panel start-test">
     <div><h2>Players vs bots</h2>
-    <p>Import up to ${maxFiles} desktop exports. Lab runs the selected bot on each completed attempt’s seed and difficulty.</p>
-    <p class="hint">Choose one latest file per tester to avoid overlapping runs. Each file stays on this machine. Lab keeps results in memory until you clear or refresh.</p></div>
-    <div><h3>Collect a recording</h3>
+    <p>${limit.online?'Load the latest 20 online attempts or import':'Import'} up to ${maxFiles} desktop exports. Lab runs the selected bot on each completed attempt’s seed and difficulty.</p>
+    <p class="hint">Choose one latest file per tester to avoid overlapping runs. Imported files stay on this machine.</p>
+    <p class="hint">${limit.online?'Load older adds the next group. Refresh latest replaces the whole view. Clear view leaves the original data intact.':'For online playtests, set CHAIN_TELEMETRY_URL and CHAIN_LAB_TOKEN before launching Lab.'}</p></div>
+    <div>${limit.online?'<h3>Online sharing</h3><p>In the game, choose <b>Playtest data → Online sharing → Share new runs</b> before starting a run. Practice stays private.</p>':''}
+    <h3>Local recording</h3>
     <ol><li>Open <b>Playtest data</b> in the game’s main menu.</li>
-    <li>Turn on <b>Record runs</b> before starting a new run.</li>
+    <li>Choose <b>Record runs locally</b> before starting a new run.</li>
     <li>After playing, choose <b>Export JSON</b>, then <b>Open folder</b>.</li>
     <li>Choose <b>Import JSON</b> here and select the exported files.</li></ol>
     <p class="hint">Lab ${safe(limit.version)} · format ${limit.schema} · ${limit.maxBytes/1048576} MiB per file</p></div>
@@ -175,16 +188,22 @@ export function playtests(root, catalog, replay) {
   <div class="human-results"></div>`
   const files=$('[type=file]',root), pick=$('.import',root), clear=$('.clear',root)
   const mode=$('[name=mode]',root), profile=$('[name=bot]',root), first=$('[type=checkbox]',root)
+  const online=$('.online',root), older=$('.older',root), build=$('[name=build]',root)
   const note=$('.progress',root), results=$('.human-results',root), intro=$('.start-test',root)
-  let sources=[], records=[], bot=profile.value, controller
+  let source='', records=[], bot=profile.value, controller, before=null
 
   function draw() {
-    const rows=records.filter(({recording:r})=>(mode.value==='All' || r.mode===mode.value) && (!first.checked || !r.retry))
+    const rows=records.filter(({recording:r})=>(mode.value==='All' || r.mode===mode.value)
+      && (!build.value || r.version===build.value) && (!first.checked || !r.retry))
     const name=title(bot)
     const matched=count(rows,r=>r.bot)
-    intro.hidden=!!sources.length
-    $('.totals',root).textContent=records.length ? `${sources.length} file${sources.length===1?'':'s'} · ${rows.length} of ${records.length} runs · ${matched} paired` : 'Local imports'
-    clear.disabled=mode.disabled=first.disabled=!sources.length
+    intro.hidden=!!records.length
+    online.textContent=source==='Online'?'Refresh latest':'Load online'
+    older.hidden=!before
+    $('.totals',root).textContent=records.length ? `${source} · ${rows.length} of ${records.length} runs · ${matched} paired` :
+      source || (limit.online?'Online or local':'Local imports')
+    mode.disabled=first.disabled=!records.length
+    clear.disabled=!source
     results.replaceChildren()
     if (!records.length) return
     if (!rows.length) {
@@ -194,8 +213,8 @@ export function playtests(root, catalog, replay) {
     results.innerHTML=comparison(rows,name,catalog.parts)+behavior(rows)+`
       <div class="panel attempt">
         <div class="strip"><h2>Inspect attempt</h2>
-        <select aria-label="Inspect recording">${rows.map(({recording:r,file,n},i)=>
-          `<option value="${i}">File ${file} / ${n} · ${r.mode} #${r.seed} · ${r.outcome}${r.retry?' · Retry':''}${r.partial?' · Partial':''}</option>`).join('')}</select>
+        <select aria-label="Inspect recording">${rows.map(({recording:r,label},i)=>
+          `<option value="${i}">${label} · ${r.mode} #${r.seed} · ${r.outcome}${r.retry?' · Retry':''}${r.partial?' · Partial':''}</option>`).join('')}</select>
         </div><div class="attempt-detail"></div>
       </div>
       <p class="hint">Only complete wins and losses under the current build and rules enter pairs. Each retry counts separately unless hidden. Results describe recorded attempts. They cannot establish a population win rate.</p>`
@@ -203,51 +222,103 @@ export function playtests(root, catalog, replay) {
     run.onchange=()=>inspect($('.attempt-detail',root),rows[+run.value],name,catalog,replay)
     run.onchange()
   }
-  async function load(batch) {
-    if (!batch.length || controller) return
-    note.classList.remove('problem')
+  function replace(rows, label, cursor=null, reset=false) {
+    records=rows
+    source=label
+    before=cursor
+    if (reset) {mode.value='All'; first.checked=false}
+    const selected=build.value
+    const versions=[...new Set(rows.map(row=>row.recording.version))]
+    build.replaceChildren(new Option('All',''), ...versions.map(v=>new Option(v,v)))
+    if (!reset && versions.includes(selected)) build.value=selected
+    build.parentElement.hidden=versions.length<2
+  }
+
+  async function loadFiles(batch, botQuery, signal) {
+    if (batch.length>maxFiles || batch.some(f=>!f.size || f.size>limit.maxBytes))
+      throw new Error(`Choose up to ${maxFiles} nonempty files of ${limit.maxBytes/1048576} MiB or less.`)
     const pending=[]
-    let file=0
-    const challenger=profile.value
-    controller=new AbortController()
-    pick.textContent='Stop import'
-    profile.disabled=clear.disabled=mode.disabled=first.disabled=true
-    try {
-      if (batch.length>maxFiles || batch.some(f=>!f.size || f.size>limit.maxBytes))
-        throw new Error(`Choose up to ${maxFiles} nonempty files of ${limit.maxBytes/1048576} MiB or less.`)
-      for (const source of batch) {
-        file++
-        let n=0
-        note.textContent=`Reading file ${file} of ${batch.length}…`
-        await stream('playtests?bot='+encodeURIComponent(challenger),source,controller.signal,row=>{
-          pending.push({...row,file,n:++n})
-          note.textContent=`File ${file} of ${batch.length} · ${pending.length} runs processed`
+    for(const [idx,file] of batch.entries()) {
+      let n=0
+      note.textContent=`Reading file ${idx+1} of ${batch.length}…`
+      try {
+        await stream('playtests'+botQuery,file,signal,row=>{
+          pending.push({...row,label:`File ${idx+1} / ${++n}`})
+          note.textContent=`File ${idx+1} of ${batch.length} · ${pending.length} runs processed`
         })
-        controller.signal.throwIfAborted()
-      }
-      if (batch!==sources) {mode.value='All'; first.checked=false}
-      records=pending
-      sources=batch
-      bot=challenger
-      note.textContent='Complete'
+        signal.throwIfAborted()
+      } catch(e) {throw new Error(`File ${idx+1} · ${e.message}`)}
+    }
+    replace(pending,`${batch.length} file${batch.length===1?'':'s'}`,null,true)
+  }
+
+  async function loadOnline(append, botQuery, signal) {
+    const pending=new Map(append ? records.map(row=>[row.attempt,row]) : [])
+    let cursor
+    note.textContent='Fetching online runs…'
+    await stream('online'+botQuery+(append?'&before='+encodeURIComponent(before):''),{},signal,frame=>{
+      if (!frame.pair) {cursor=frame.next;return}
+      const {attempt,participant,received,pair}=frame
+      pending.set(attempt,{attempt,participant,received,...pair})
+      note.textContent=`${pending.size} online runs processed`
+    })
+    signal.throwIfAborted()
+    if (cursor===undefined) throw new Error('Online study interrupted. Try again.')
+    const people=new Map()
+    const rows=[...pending.values()].map(row=>{
+      if (!people.has(row.participant)) people.set(row.participant,people.size+1)
+      return {...row,label:'Participant '+people.get(row.participant)}
+    })
+    replace(rows,'Online',cursor,source!=='Online')
+  }
+
+  // A bot change must compare the exact same sample, even if new uploads arrived.
+  // Only the playtest payload goes back to localhost, in bounded groups.
+  async function rematch(botQuery, signal) {
+    const pending=[]
+    note.textContent='Matching…'
+    for (let i=0;i<records.length;i+=10) {
+      const runs=records.slice(i,i+10).map(row=>row.recording)
+      await stream('playtests'+botQuery,{schema:limit.schema,runs},signal,row=>{
+        pending.push({...records[pending.length],...row})
+        note.textContent=`Matching ${pending.length} of ${records.length}…`
+      })
+      signal.throwIfAborted()
+    }
+    records=pending
+  }
+
+  async function load(job) {
+    if (controller) return
+    if (!job) {bot=profile.value;return}
+    note.classList.remove('problem')
+    controller=new AbortController()
+    pick.textContent='Stop'
+    profile.disabled=clear.disabled=mode.disabled=first.disabled=online.disabled=older.disabled=build.disabled=true
+    try {
+      await job('?bot='+encodeURIComponent(profile.value),controller.signal)
+      bot=profile.value
+      note.textContent=records.length?'Complete':'No online runs yet.'
     } catch(e) {
       note.classList.add('problem')
-      note.textContent=(controller.signal.aborted?'Stopped':(file?`File ${file} · `:'')+e.message)
+      note.textContent=(controller.signal.aborted?'Stopped':e.message)
         +(records.length?' Previous batch kept.':'')
     } finally {
       controller=null
-      profile.disabled=false
+      profile.disabled=online.disabled=older.disabled=build.disabled=false
       profile.value=bot
       pick.textContent='Import JSON'
       draw()
     }
   }
   pick.onclick=()=>controller?controller.abort():files.click()
-  files.onchange=()=>{const batch=[...files.files];files.value='';load(batch)}
-  profile.onchange=()=>load(sources)
-  mode.onchange=first.onchange=draw
+  files.onchange=()=>{const batch=[...files.files];files.value='';if(batch.length)load(loadFiles.bind(null,batch))}
+  online.onclick=()=>load(loadOnline.bind(null,false))
+  older.onclick=()=>load(loadOnline.bind(null,true))
+  profile.onchange=()=>load(records.length?rematch:null)
+  mode.onchange=build.onchange=first.onchange=draw
   clear.onclick=()=>{
-    sources=[];records=[];first.checked=false;mode.value='All'
+    replace([],'',null,true)
     note.textContent='';draw()
   }
   draw()

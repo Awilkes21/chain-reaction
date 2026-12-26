@@ -1,15 +1,19 @@
 @media(max-width:1190px) and (min-width:921px){.topline{gap:24px}nav{gap:19px}.system span{display:none}}
 @media(max-width:455px){nav svg{display:none}nav a{font-size:13px;padding-inline:0}.topline{column-gap:0}}
-.test-tools label{flex:0 1 210px}
+.test-tools{flex-wrap:wrap}
+.test-tools button{height:42px}
+.test-tools label{flex:0 1 170px}
 .test-tools .first-only{display:flex;align-items:center;gap:9px;flex:1 0 130px;height:42px;cursor:pointer;white-space:nowrap}
 .first-only input{height:18px;width:18px;accent-color:var(--accent);margin:0}
-.test-tools .clear{margin-left:auto;height:42px}
+.test-tools .clear{margin-left:auto}
 #playtests .problem{color:#ffaf88}
+#playtests .older{height:32px;color:var(--sky)}
 .start-test{display:grid;grid-template-columns:1fr 1fr;gap:30px;padding:28px;align-items:center}
 .start-test>div+div{padding-left:34px;border-left:1px solid var(--line)}
 .start-test h2{font-size:clamp(28px,3.2vw,48px);text-wrap:balance}
 .start-test h3,.no-match h2{font-size:22px;color:var(--accent)}
-.start-test p,.start-test ol,.no-match p{line-height:1.6;margin-top:12px;max-width:55ch}
+.start-test p+h3{margin-top:18px}
+.start-test p,.start-test ol,.no-match p{line-height:1.6;margin-top:12px;max-width:55ch;overflow-wrap:anywhere}
 .start-test ol{padding-left:20px;margin-bottom:0}
 .start-test li::marker{font:15px var(--mono);color:var(--muted)}
 .human-results,.duel{display:grid;gap:18px}
@@ -68,6 +72,7 @@
  .decision-list ol{max-height:170px}
 }
 @media(max-width:680px){
+ .test-tools .online:not([hidden]),.test-tools .online:not([hidden])+.import{flex:1 0 40%;min-width:0;padding-inline:5px;font-size:15px}
  .usage-list{grid-template-columns:minmax(0,1fr)}
  .test-tools .first-only{flex-basis:45%}
  .test-tools .first-only input{width:18px;height:18px}
