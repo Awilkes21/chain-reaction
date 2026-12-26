@@ -22,10 +22,14 @@ public partial class Machine
             _ => "Archive   /   Take one blueprint free."
         };
         if (S.SpliceReady) bonus = "Free splice available. Your first draft starts in the next hand.";
-        else if (S.Primed is int at) bonus = $"Next hand guaranteed   /   {S.Cells[at].Trait} {S.Cells[at].Value}";
+        else if (S.Primed is int at) bonus = $"Next hand guaranteed   /   {CellName(S.Cells[at])}";
         Text(344, 191, bonus, 18, S.Credits > 0 || S.SpliceReady || S.Primed != null ? Amber : Pale, 618);
-        Button(993, 164, 240, 45, "VIEW CIRCUIT", Cmd.Peek, "Inspect your layout before buying.");
-        Button(1252, 164, 298, 45, "REROLL   $" + game.RollCost, Cmd.Reroll, "Replace unsold stock. Cost increases by $1 each time.", enabled: S.Cash >= game.RollCost);
+        bool kits = game.KitOffers.Count > 0;
+        Button(993, 164, kits ? 161 : 240, 45, "VIEW CIRCUIT", Cmd.Peek, "Inspect your layout before buying.");
+        Button(kits ? 1166 : 1252, 164, kits ? 149 : 298, 45, "REROLL   $" + game.RollCost, Cmd.Reroll, "Replace unsold stock. Cost increases by $1 each time.", enabled: S.Cash >= game.RollCost);
+        if (kits)
+            Button(1327, 164, 223, 45, $"MOD KITS   ${Kits.Price}   [K]", Cmd.Kits,
+                "Choose one part with a permanent rule. Rerolling stock leaves kits unchanged.", color: Orange);
         for (int i = 0; i < 6; i++)
         {
             float x = 41 + 255 * i;
@@ -82,7 +86,10 @@ public partial class Machine
                     price == 0 ? Lime : Ivory, 19, S.Cash >= price);
         }
         Bevel(new(40, 477, 950, 229), Ink, true);
-        Text(57, 490, "CELL WORKSHOP", 21, Milk);
+        string pressLabel = S.PressUsed ? "PRESS USED" : game.RareCell != null ? "PRESS  •  RARE  [C]" : "CELL PRESS  [C]";
+        Button(57, 484, 182, 33, pressLabel, Cmd.Press,
+            S.PressUsed ? "The press resets at the next shop." : "Once per shop. Trim for free, etch, fuse, split or take a rare cell. Separate from the draft.",
+            color: game.RareCell != null ? Violet : Amber, size: 17, enabled: !S.PressUsed);
         int n = S.Cells.Count;
         string Chance(int count)
         {
@@ -102,13 +109,9 @@ public partial class Machine
             float x = 60 + i % 12 * 76, y = 526 + i / 12 * 54;
             var cell = S.Cells[i];
             var box = new Rect2(x, y, 65, 45);
-            Bevel(box, Over(box) ? Milk : Tint(cell.Trait));
-            Mid(x + 1, y + 2, 63, cell.Value.ToString(), 22, Ink, mono);
-            Mid(x + 2, y + 25, 61, cell.Trait.ToString().ToUpperInvariant(), 12, Ink);
-            if (i == S.Primed) Lamp(x + 58, y + 6, Amber, true, 5);
+            CellTile(box, cell, Cmd.Deck, i, i == S.Primed);
             if (i == deckIndex) Rim(box.Grow(3), Orange, 3);
             else if (S.Cells[deckIndex].LinksWith(cell)) Rim(box.Grow(3), Sky, 2);
-            Register(box, Cmd.Deck, i, (i == S.Primed ? "Guaranteed in the next hand. " : "") + cell.Trait.Describe());
         }
         string[] verbs = ["+3 VALUE", "COPY", "REMOVE", "CHARGE", "+1 ENERGY"];
 
@@ -143,7 +146,8 @@ public partial class Machine
         string feature = next.Site switch
         {
             Site.Boss => $"BOSS   /   {next.Name.ToUpperInvariant()}",
-            Site.Core => "INSTALL A CORE",
+            Site.Core => "CHOOSE CORE WIRING",
+            _ when game.Hardwired(game.Current) => $"LOCKED   /   {next.Name.ToUpperInvariant()}",
             _ => $"CHOOSE A ROUTE   /   {game.NextSites.Count()} EXITS"
         };
         Text(45, 720, feature, 23, Milk, 370, mono);
@@ -152,7 +156,22 @@ public partial class Machine
         {
             string hint = next.Round.Load == TestLoad.Limiter && Deck.Pairs(S.Cells) == 0
                 ? "No link pairs. End on one output with 5+ energy for full power next shot, or make a pair in the workshop." : next.Rule;
-            Wrap(439, 726, 683, hint, 18, Amber);
+            if (next.Round.Load == TestLoad.Breaker)
+            {
+                Text(439, 720, BossPrep(next.Round.Load), 19, Amber, 685);
+                Text(439, 754, "Then the busiest part each shot trips for one shot. Keep a spare.", 17, Milk, 682);
+            }
+            else Wrap(439, 719, 683, hint, 18, Amber);
+        }
+        else if (game.Hardwired(game.Current))
+        {
+            Text(439, 720, $"{game.CoreAt(game.Current).Title()}   /   Next quota {Num(next.Round.Quota)}", 20, Amber, 672);
+            Text(439, 754, next.Rule, 17, Milk, 682);
+        }
+        else if (next.Site == Site.Core)
+        {
+            Text(439, 720, "Standard keeps two exits. Hardwire swaps the rule and locks the route.", 19, Amber, 685);
+            Text(439, 754, string.Join("     /     ", game.NextSites.Select(s => $"{s.Name} or {s.Core.Alternate().Title()}")), 17, Milk, 682);
         }
         else
         {
@@ -215,63 +234,36 @@ public partial class Machine
         int before = Deck.Links(S.Cells, old, target);
         var tuned = Deck.Splice(old, pick.Trait);
         bool checkingSplice = splice && old.Trait != pick.Trait && (preview || Over(new(1000, 621, 362, 140)));
-        string instruction = preview ? $"Previewing {old.Trait} {old.Value}. Click to select." : "Hover to compare. Click to select.";
+        string instruction = preview ? $"Previewing {CellName(old)}. Click to select." : "Hover to compare. Click to select.";
         Text(560, 445, instruction + (checkingSplice ? " Blue matches the splice." : " Blue matches the draft."), 18, Sky, 804);
         for (int i = 0; i < S.Cells.Count; i++)
         {
             var c = S.Cells[i];
             var box = TargetBox(i);
-            float x = box.Position.X, y = box.Position.Y;
-            Bevel(box, Over(box) ? Milk : Tint(c.Trait));
-            Mid(x + 3, y + 2, 75, c.Value.ToString(), 25, Ink, mono);
-            Mid(x + 3, y + 31, 75, c.Trait.ToString(), 15, Ink);
+            CellTile(box, c, Cmd.Deck, i);
             if (i == target) Rim(box.Grow(4), preview ? Milk : Orange, 3);
             else if ((checkingSplice ? tuned : pick).LinksWith(c)) Rim(box.Grow(4), Sky, 3);
-            Register(box, Cmd.Deck, i);
         }
         int keep = Deck.Links(S.Cells, pick, target);
-        bool losesInverse = old.Trait == Trait.Inverse && pick.Trait != Trait.Inverse && S.Cells.Count(c => c.Trait == Trait.Inverse) == 1;
+        bool losesInverse = old.Has(Trait.Inverse) && pick.Trait != Trait.Inverse && S.Cells.Count(c => c.Has(Trait.Inverse)) == 1;
         Text(236, 620, S.Cells.Count >= Shop.MaxDeck ? "Deck full" : $"{S.Cells.Count + 1} cells    /    {S.Cells.Count + 1 - Run.HandSize} reserve", 18, Pale, 353);
         if (S.Cells.Count < Shop.MaxDeck) Text(236, 643, $"Solo {Num(Solo(pick, true))}    /    {Partners(Deck.Links(S.Cells, pick))}", 18, Sky, 353);
         if (S.Cells.Count < Shop.MaxDeck) DrawPair(236, pick);
-        Text(618, 620, $"{old.Trait} {old.Value}   →   {pick.Trait} {pick.Value}", 18, Milk, 350);
+        Text(618, 620, $"{CellName(old)}   →   {pick.Trait} {pick.Value}", 18, Milk, 350);
         DrawPair(618, pick, target);
         Text(618, 643, $"Solo {Num(Solo(old))} → {Num(Solo(pick))}   /   Links {before} → {keep}", 18, Sky, 350);
         Button(236, 691, 360, 64, $"ADD   ${price}", Cmd.Add, color: Ivory, size: 23, enabled: S.Cash >= price && S.Cells.Count < Shop.MaxDeck);
-        Button(618, 691, 360, 64, $"REPLACE   ${price}", Cmd.Replace, color: Ivory, size: 23, enabled: S.Cash >= price && old != pick);
+        Button(618, 691, 360, 64, $"REPLACE   ${price}", Cmd.Replace, "Replaces the whole cell, including any etch or bond.", color: Ivory, size: 23, enabled: S.Cash >= price && old != pick);
         if (splice)
         {
             bool valid = old.Trait != pick.Trait;
             if (valid) DrawPair(1000, tuned, target);
-            Text(1000, 620, valid ? $"{old.Trait} {old.Value}   →   {tuned.Trait} {tuned.Value}" : "Already this trait", 18, Milk, 360);
+            Text(1000, 620, valid ? $"{CellName(old)}   →   {CellName(tuned)}" : "Already this trait", 18, Milk, 360);
             Text(1000, 643, valid ? $"Solo {Num(Solo(old))} → {Num(Solo(tuned))}   /   Links {before} → {Deck.Links(S.Cells, tuned, target)}" : "Select a different target", 18, Sky, 360);
-            Button(1000, 691, 360, 64, "SPLICE   FREE", Cmd.Splice, valid ? "Change this cell’s trait. Its magnitude drops by two, down to one." : "Choose a cell with a different trait.", color: Lime, size: 23, enabled: valid);
+            Button(1000, 691, 360, 64, "SPLICE   FREE", Cmd.Splice, valid ? "Change the lead trait. Keep etch or bond. Lose 2 magnitude, down to 2 if fused or 1 otherwise." : "Choose a cell with a different trait.", color: Lime, size: 23, enabled: valid);
         }
         else Wrap(1000, 637, 357, "Free splices after Intake, Brownout and Ratchet.", 19, Pale);
         Text(236, 763, "Fresh circuit and current cores. Best pair shown lead first. Station rules excluded.", 16, Pale, losesInverse ? 550 : 1090);
-        if (losesInverse) Text(803, 763, "Last Inverse. Mirror loses its target.", 16, Amber, 563);
-    }
-
-    void Summary()
-    {
-        bool won = S.Phase == Phase.Won;
-        Bevel(new(14, 148, 1572, 654), Case);
-        Bevel(new(92, 188, 1416, 567), Ink, true);
-        var c = won ? Lime : Orange;
-        Mid(125, 227, 1350, won ? "ALL NINE QUOTAS MET" : "QUOTA MISSED", 63, c, bold);
-        Mid(125, 322, 1350, $"Round {S.Index + 1}    /    {Num(S.Points)} of {Num(game.Round.Quota)} required", 26, Milk, mono);
-        string[] titles = ["TOTAL OUTPUT", "BEST SHOT", "CELLS FIRED", "PART HITS"];
-        long[] vals = [S.Total, S.Best, S.Fired + S.Linked, S.TotalHits];
-        for (int i = 0; i < 4; i++)
-        {
-            float x = 184 + i * 313;
-            Mid(x, 418, 292, titles[i], 19, Pale, mono);
-            Mid(x, 454, 292, Num(vals[i]), 44, Milk, mono);
-        }
-        string summary = won ? $"Final payout  ${S.LastReward}    /    {(S.Filled ? "Final order filled" : "Final order missed")}" : "Inspect the last shot to see where the line lost power.";
-        Mid(142, 559, 1316, $"{summary}    /    ${game.SpeedEarnings} total speed pay    /    {S.Linked} linked shots", 22, Pale);
-        Button(276, 629, 297, 67, "LAST SHOT", Cmd.Last, enabled: last != null);
-        Button(598, 629, 367, 67, "RETRY SEED", Cmd.Retry);
-        Button(990, 629, 335, 67, "NEW RUN", Cmd.New, color: Orange, size: 30);
+        if (losesInverse) Text(803, 763, old.Bond == Trait.Inverse ? "Replacing loses the last Inverse. Splicing keeps the bond." : "Last Inverse. Mirror loses its target.", 16, Amber, 563);
     }
 }

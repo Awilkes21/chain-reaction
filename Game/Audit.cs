@@ -44,6 +44,7 @@ public partial class Machine
         try
         {
             await Frame();
+            if (!synth.Muted) throw new Exception("Audit must run silently");
             await Snap("bay");
             KeyPress(Key.G);
             await Frame();
@@ -69,7 +70,7 @@ public partial class Machine
             await Frame();
             Tap(1380, 504);
             if (!playingBack) throw new Exception("Fire");
-            playTime = 2.9f * beat;
+            Seek(film.Cues.Last(c => c.Event.Part == Part.Gain && c.Event.Kind == Circuit.ActionKind.Hit).At + .08f);
             await Snap("fire");
             if (playingBack) FinishShot();
             speed = 3;
@@ -83,6 +84,9 @@ public partial class Machine
             await Snap("grid");
             KeyPress(Key.Down);
             if (stationId != game.NextSites.ElementAt(1).Id) throw new Exception("Grid arrows");
+            var foundry = game.NextSites.Single(s => s.Site == Site.Foundry);
+            Act(Cmd.Station, foundry.Id);
+            await Snap("serviceStock");
             KeyPress(Key.Key3);
             if (stationId != game.NextSites.Last().Id) throw new Exception("Grid number keys");
             Tap(462, 414);
@@ -194,6 +198,47 @@ public partial class Machine
             }
             if (S.Phase != Phase.Won) throw new Exception("Victory");
             await Snap("victory");
+            var settled = Saves.Encode(game);
+            var saved = reel.Encode(game);
+            Saves.WriteEncoded(saved, ProjectSettings.GlobalizePath("res://.godot/audit-win.json"));
+            if (history.Count != 9 || reel.Clips.Count != S.Fired || !reel.Restore(saved, game) ||
+                best?.Score != S.Best || history.Count != 9 || Saves.Encode(Saves.Decode(saved)) != settled)
+                throw new Exception("End reel restore");
+            Tap(218, 735);
+            if (!reviewing || clip.Result.Score != live.S.Best) throw new Exception("Best shot");
+            Seek(film.Cues.Last(c => c.Event.Kind == Circuit.ActionKind.Hit).At + .07f);
+            await Snap("replay");
+            KeyPress(Key.C);
+            await Snap("clean");
+            KeyPress(Key.C);
+            KeyPress(Key.Right);
+            KeyPress(Key.Left);
+            if (!paused) throw new Exception("Replay step");
+            Seek(film.Settled + .04f);
+            if (Displayed != clip.Result.Score) throw new Exception("Counter");
+            await Snap("strike");
+            Tap(707, 844);
+            if (Paid || !paused) throw new Exception("Rewind scrub");
+            KeyPress(Key.L);
+            KeyPress(Key.Space);
+            Animate(10);
+            if (!playingBack || paused || playTime != 0) throw new Exception("Loop");
+            KeyPress(Key.L);
+            KeyPress(Key.Escape);
+            await Frame();
+            Tap(181, 445);
+            if (!reviewing || clip.Round != 1 || clip.Result.Score != history[0].Best) throw new Exception("Round highlight");
+            KeyPress(Key.Escape);
+            KeyPress(Key.V);
+            if (clipIndex != reel.Clips.Count - 1 || clip.Result.Score != last!.Score) throw new Exception("Replay latest");
+            KeyPress(Key.Up);
+            if (clipIndex != reel.Clips.Count - 2) throw new Exception("Replay browse");
+            KeyPress(Key.Down);
+            Animate(10);
+            if (!paused || !Paid || Displayed != last.Score) throw new Exception("Playback end");
+            KeyPress(Key.Enter);
+            if (playingBack || settled != Saves.Encode(game) || reel.Encode(game) != saved) throw new Exception("Replay side effect");
+            GD.Print("Full reel reload, best, last, round, browse, loop, step, scrub and save isolation verified.");
             string win = $"{S.Total} points, {S.Fired} shots, {S.TotalHits} hits.";
             game = Enumerable.Range(1, 100).Select(i => new Run((uint)i))
                 .First(g => g.S.Hand.Count(c => c.Value == 4) == 2);
@@ -322,6 +367,9 @@ public partial class Machine
             stationId = 25;
             await Snap("variantGrid");
             Act(Cmd.Close);
+            KeyPress(Key.F);
+            await Snap("forecastThermal");
+            KeyPress(Key.Escape);
             void Jump(int index)
             {
                 while (S.Index < index)
@@ -349,7 +397,296 @@ public partial class Machine
             KeyPress(Key.Space);
             if (!S.LastSingleOutput) throw new Exception("Alternating output state");
             await Snap("switchNext");
-            GD.Print($"Audit passed. Standard menu, Redline retry and boss variants on seed {S.Seed}. {win} Grid, Reclaimer and both endings verified. Links, draft and splice verified on seed {linkSeed}, Jitter on {jitterSeed}.");
+            uint bossSeed = S.Seed;
+            game = Enumerable.Range(1, 100).Select(i =>
+            {
+                var g = new Run((uint)i);
+                g.S.Points = g.S.Total = g.Round.Quota - 1;
+                g.S.Hand[0] = new(8);
+                g.Fire(0);
+                return g;
+            }).First(g => g.KitOffers.Contains(Mod.Resonance));
+            last = null;
+            ResetHand();
+            int kitCash = S.Cash;
+            int offerIndex = game.KitOffers.ToList().IndexOf(Mod.Resonance);
+            await Snap("kitShop");
+            Tap(1435, 184);
+            await Snap("kits");
+            if (sheet != Sheet.Kits || viewInstalled) throw new Exception("Open kits");
+            Tap(410 + 390 * offerIndex, 714);
+            if (sheet != Sheet.None || S.Mods != Mod.Resonance || S.Cash != kitCash - Kits.Price ||
+                S.Rack.Bench[2]?.Kind != Part.Gate) throw new Exception("Kit purchase");
+            KeyPress(Key.Enter);
+            KeyPress(Key.Enter);
+            S.Hand[0] = new(4);
+            S.Hand[1] = new(4, Trait.Charged);
+            ResetHand();
+            await Frame();
+            Tap(1270, 665);
+            Tap(856, 280);
+            KeyPress(Key.Key1);
+            KeyPress(Key.Key2, true);
+            await Snap("modPreview");
+            if (preview?.Outputs != 2 || preview.Events.Count(e => e.Kind == Circuit.ActionKind.Mod) != 2)
+                throw new Exception("Kit wiring or link preview");
+            KeyPress(Key.P);
+            await Snap("modTrace");
+            KeyPress(Key.Escape);
+            KeyPress(Key.Space);
+            KeyPress(Key.K);
+            await Snap("installed");
+            if (sheet != Sheet.Kits || !viewInstalled || last?.Score != 96) throw new Exception("Installed kit");
+            KeyPress(Key.Escape);
+            Jump(3);
+            S.Points = game.Round.Quota - 1;
+            S.Total += S.Points;
+            Act(Cmd.Pick, 0);
+            KeyPress(Key.Space);
+            if (!game.Shopping || game.KitOffers.Count != 3) throw new Exception("Second kit batch");
+            KeyPress(Key.K);
+            await Snap("secondKits");
+            Tap(808, 120);
+            if (!viewInstalled) throw new Exception("Inspect first mod");
+            await Frame();
+            Tap(808, 120);
+            await Frame();
+            var secondKit = game.KitOffers[0];
+            Tap(410, 714);
+            if (S.Mods != (Mod.Resonance | secondKit) || game.KitOffers.Count != 0) throw new Exception("Second mod");
+            KeyPress(Key.K);
+            await Snap("bothKits");
+            KeyPress(Key.Escape);
+            game = new Run(27, Difficulty.Standard);
+            Jump(2);
+            S.Points = game.Round.Quota - 1;
+            S.Total = S.Points;
+            Act(Cmd.Pick, 0);
+            KeyPress(Key.Space);
+            KeyPress(Key.Enter);
+            KeyPress(Key.Key1);
+            var mirror = game.Grid.Find(stationId)!;
+            if (mirror.Core != Core.Mirror || hardwire) throw new Exception("Core selection");
+            var forced = game.Grid.Exits(mirror, true).Single();
+            string beforeWiring = Saves.Encode(game);
+            await Snap("coreCompare");
+            Tap(141, 739);
+            if (!hardwire) throw new Exception("Click hardwire");
+            await Snap("hardwire");
+            KeyPress(Key.Left);
+            if (hardwire) throw new Exception("Wiring reset");
+            Tap(631, 322);
+            if (!hardwire) throw new Exception("Core alternate name");
+            Tap(631, 300);
+            if (hardwire) throw new Exception("Core standard name");
+            KeyPress(Key.H);
+            if (!hardwire || beforeWiring != Saves.Encode(game)) throw new Exception("Speculative wiring");
+            await Frame();
+            Tap(1328, 699);
+            if (!game.Playing || game.Cores != Core.Polarizer || game.DefaultExit != forced ||
+                !S.Cells.Contains(new Cell(-9, Trait.Inverse))) throw new Exception("Hardwired core");
+            game = Saves.Decode(Saves.Encode(game));
+            S.Hand[0] = new(-9, Trait.Inverse);
+            Act(Cmd.Pick, 0);
+            await Snap("polarizer");
+            if (!preview!.Events.Any(e => e.Module == Core.Polarizer && e.After == 27)) throw new Exception("Core trace");
+            S.Points = game.Round.Quota - 1;
+            S.Total += S.Points;
+            KeyPress(Key.Space);
+            await Snap("lockedShop");
+            KeyPress(Key.G);
+            if (stationId != forced.Id) throw new Exception("Wrong default service");
+            await Snap("lockedRoute");
+            var blocked = game.Grid.Exits(mirror).First();
+            Act(Cmd.Station, blocked.Id);
+            KeyPress(Key.Enter);
+            if (S.Index != 3) throw new Exception("Escaped locked exit");
+            KeyPress(Key.Key1);
+            KeyPress(Key.Enter);
+            if (game.Current != forced) throw new Exception("Forced exit");
+            game = new Run(9);
+            Jump(0);
+            S.Points = game.Round.Quota - 1;
+            S.Total = S.Points;
+            KeyPress(Key.Space);
+            if (!game.Shopping) throw new Exception("Press fixture");
+            await Snap("pressStore");
+            Tap(126, 500);
+            if (sheet != Sheet.Press || operation != Press.Rare) throw new Exception("Missing rare");
+            await Snap("rareCell");
+            var unopened = Saves.Encode(game);
+            KeyPress(Key.Key4);
+            KeyPress(Key.X);
+            if (!choosingLead) throw new Exception("Change lead");
+            await Frame();
+            Tap(261, 340);
+            if (choosingLead || deckIndex != 0) throw new Exception("Pick lead");
+            await Frame();
+            Tap(1133, 344);
+            await Snap("fusion");
+            Tap(1248, 280);
+            if (projection.Cells[projection.Selected] != new Cell(-10, Trait.Inverse, Bond: Trait.Live))
+                throw new Exception("Swapped lead");
+            KeyPress(Key.Escape);
+            if (unopened != Saves.Encode(game)) throw new Exception("Preview spent cash");
+            KeyPress(Key.C);
+            KeyPress(Key.Key4);
+            await Frame();
+            Tap(261, 340);
+            KeyPress(Key.X);
+            await Frame();
+            Tap(1167, 700);
+            if (!S.PressUsed || S.Cells.Count != 9 || S.Cells[0] != new Cell(10, Trait.Live, Bond: Trait.Inverse))
+                throw new Exception("Press purchase");
+            game = Saves.Decode(Saves.Encode(game));
+            KeyPress(Key.C);
+            if (sheet != Sheet.None || !S.PressUsed || !S.SpliceReady) throw new Exception("Spent press");
+            if (!game.Next()) throw new Exception("After press");
+            S.Hand = [S.Cells[0], new(6, Etch: Etch.Jumper), new(7, Trait.Charged), new(5, Etch: Etch.Ghost), new(3, Trait.Live, Etch.Surge)];
+            ResetHand();
+            KeyPress(Key.Key1);
+            await Snap("fusedHand");
+            KeyPress(Key.Key2);
+            KeyPress(Key.Key3, true);
+            if (partner != 2 || !preview!.Events.Any(e => e.Etch == Etch.Jumper)) throw new Exception("Jumper preview");
+            await Snap("etchHand");
+            KeyPress(Key.P);
+            await Snap("jumperTrace");
+            KeyPress(Key.Escape);
+            S.Points = game.Round.Quota - 1;
+            S.Total += S.Points;
+            KeyPress(Key.Space);
+            KeyPress(Key.C);
+            if (operation != Press.Jumper || !game.Shopping) throw new Exception("Second shop press");
+            KeyPress(Key.Key5);
+            await Snap("splitCell");
+            KeyPress(Key.Enter);
+            if (S.Cells.Count != 10 || S.Cells[^1] != new Cell(-5, Trait.Inverse)) throw new Exception("Press split");
+            game = Saves.Decode(unopened);
+            last = null;
+            PrepareAdvice();
+            ResetHand();
+            deckIndex = 0;
+            KeyPress(Key.C);
+            var rare = game.RareCell;
+            KeyPress(Key.Enter);
+            if (!S.PressUsed || S.Cells[^1] != rare || !S.SpliceReady) throw new Exception("Rare purchase");
+            game = Saves.Decode(unopened);
+            deckIndex = 0;
+            S.Cells.AddRange(Enumerable.Repeat(new Cell(8, Trait.Charged, Bond: Trait.Inverse), 13));
+            S.Cells.Add(new Cell(-30, Trait.Inverse, Etch.Jumper));
+            KeyPress(Key.C);
+            await Snap("fullPress");
+            KeyPress(Key.Enter);
+            if (S.PressUsed || sheet != Sheet.Press) throw new Exception("Full deck allowed purchase");
+            KeyPress(Key.Key3);
+            KeyPress(Key.Right);
+            await Snap("pressBuffer");
+            KeyPress(Key.Enter);
+            if (S.Cells[1].Etch != Etch.Buffer) throw new Exception("Etch target");
+            await Snap("pressResult");
+            game = Saves.Decode(unopened);
+            KeyPress(Key.C);
+            KeyPress(Key.Key1);
+            KeyPress(Key.Enter);
+            if (S.Cells.Count != 9 || !S.PressUsed) throw new Exception("Free trim");
+            // Plan from the first round, then exercise each boss with a live
+            // shot and a clean reload. Enter Breaker via the preceding shop.
+            foreach (var (middle, final) in new[]
+            {
+                (TestLoad.Breaker, TestLoad.Tax),
+                (TestLoad.Backpressure, TestLoad.Resonance),
+                (TestLoad.PhaseShift, TestLoad.Inspector)
+            })
+            {
+                var fixture = Enumerable.Range(1, 500).Select(i => new Run((uint)i, Difficulty.Standard))
+                    .First(g => g.Grid.At(5, 1)!.Round.Load == middle && g.Grid.At(8, 1)!.Round.Load == final);
+                game = fixture;
+                last = null;
+                ResetHand();
+                await Frame();
+                var initial = Saves.Encode(game);
+                Tap(1160, 847);
+                if (sheet != Sheet.Bosses || game.StageBoss.Index != 2) throw new Exception("Forecast");
+                await Snap("forecast" + middle);
+                KeyPress(Key.F);
+                if (sheet != Sheet.None || initial != Saves.Encode(game)) throw new Exception("Forecast side effects");
+                Jump(4);
+                S.Points = game.Round.Quota - 1;
+                S.Total = S.Points;
+                KeyPress(Key.Space);
+                if (!game.Shopping || game.StageBoss.Round.Load != middle) throw new Exception("Upcoming boss");
+                await Snap("approach" + middle);
+                KeyPress(Key.Enter);
+                KeyPress(Key.Enter);
+                if (game.Round.Load != middle || !game.Playing) throw new Exception("Boss entry");
+                if (middle == TestLoad.Breaker && !Rack.Board.Any(c => c?.Tripped == true)) throw new Exception("Opening outage");
+                if (middle == TestLoad.Backpressure)
+                {
+                    S.Rack.Board[2] = new(Part.Gain);
+                    S.Rack.Board[6] = new(Part.Gain);
+                }
+                S.Hand[0] = new(7);
+                Act(Cmd.Pick, 0);
+                await Snap("boss" + middle);
+                KeyPress(Key.Space);
+                game = Saves.Decode(Saves.Encode(game));
+                ResetHand();
+                if (S.Used != 1 || S.BossState != last!.NextBoss) throw new Exception("Middle boss reload");
+                game = new Run(fixture.S.Seed, Difficulty.Standard);
+                Jump(8);
+                KeyPress(Key.F);
+                await Snap("upcoming" + final);
+                KeyPress(Key.Escape);
+                KeyPress(Key.Space);
+                game = Saves.Decode(Saves.Encode(game));
+                ResetHand();
+                if (game.Round.Load != final || S.BossState != last!.NextBoss) throw new Exception("Final boss reload");
+                S.Hand[0] = new(9);
+                Act(Cmd.Pick, 0);
+                await Snap("boss" + final);
+                if (final == TestLoad.Tax) KeyPress(Key.B);
+                if (final == TestLoad.Resonance) { S.Hand[1] = new(5, Trait.Gold); Act(Cmd.Pick, 1); }
+                if (final == TestLoad.Inspector) Act(Cmd.Jack, 4);
+                if (final == TestLoad.Inspector && preview!.NextBoss.Tracks != 3 ||
+                    final == TestLoad.Tax && preview!.NextBoss.Inlet != 1 ||
+                    final == TestLoad.Resonance && preview!.NextBoss.LastTrait != Trait.Gold)
+                    throw new Exception("Final response");
+                await Snap("counter" + final);
+                var expected = preview!;
+                KeyPress(Key.Space);
+                if (!expected.Events.SequenceEqual(last!.Events) || S.BossState != expected.NextBoss)
+                    throw new Exception("Boss preview");
+            }
+            GD.Print("Boss forecast, opening trip, six encounters, reloads and live counterplay verified.");
+            // A repeat can both load and empty a Vault before the next socket.
+            // Review the shot after an edit, with the live game set to instant.
+            game = new(27);
+            S.Rack.Board[0] = new(Part.Vault);
+            S.Rack.Board[2] = new(Part.Dynamo);
+            S.Plans.Add(Plan.Echo);
+            S.Hand[0] = new(2, Trait.Plain);
+            ResetHand();
+            Act(Cmd.Pick, 0);
+            KeyPress(Key.Space);
+            if (!game.Playing || S.Rack.Board[0]?.Hits != 2) throw new Exception("Vault setup");
+            Move(0, 5);
+            var afterEdit = Saves.Encode(game);
+            KeyPress(Key.V);
+            var taps = film.Cues.Where(c => c.Event.Part == Part.Vault && c.Event.Kind == Circuit.ActionKind.Hit).ToArray();
+            if (taps.Length != 2 || taps[0].Event.After != 2 || taps[1].Event.After != 6 || Rack.Board[0]?.Hits != 0)
+                throw new Exception("Recorded Vault cycle");
+            Seek(taps[0].At + .075f);
+            await Snap("vaultLoad");
+            Seek(taps[1].At + .1f);
+            await Snap("vaultRelease");
+            Seek(film.Cues.First(c => c.Event.Part == Part.Dynamo).At + .12f);
+            await Snap("powerReturn");
+            KeyPress(Key.Escape);
+            if (Saves.Encode(game) != afterEdit || !game.CanUndo || !game.Undo() || S.Rack.Board[0]?.Hits != 2)
+                throw new Exception("Replay disturbed live edit");
+            GD.Print("Echo storage, energy recovery and editing across a replay verified.");
+            GD.Print($"Audit passed. Cell press, fusion, split and Jumper verified. Hardwire, alternate rule and service lock verified. Mod shop, installation, linked Gate and trace verified. Standard menu, Redline retry and boss variants on seed {bossSeed}. {win} Grid, Reclaimer and both endings verified. Links, draft and splice verified on seed {linkSeed}, Jitter on {jitterSeed}.");
             await ToSignal(GetTree().CreateTimer(1.1), SceneTreeTimer.SignalName.Timeout);
             GetTree().Quit();
         }

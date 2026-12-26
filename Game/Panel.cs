@@ -11,7 +11,8 @@ public partial class Machine
     {
         Rect2 r = new(x, y, w, h);
         var c = enabled ? color ?? Steel : Case.Darkened(.32f);
-        bool hot = Over(r) && enabled;
+        bool hot = enabled && (Over(r) || playingBack && r.HasPoint(mouse) &&
+            action is Cmd.Pause or Cmd.Rate or Cmd.Cycle or Cmd.Loop or Cmd.Skip or Cmd.Rewind or Cmd.Sound);
         bool downNow = hot && pressed.Action == action && pressed.Id == id;
         if (downNow) r.Position += new Vector2(0, 3);
         if (hot) c = c.Lightened(.14f);
@@ -58,12 +59,8 @@ public partial class Machine
         }
         else if (game.Shopping) Storefront();
         else Summary();
-        Footer();
-        if (playingBack)
-        {
-            targets.Clear();
-            Register(new(1220, 473, 340, 91), Cmd.Skip);
-        }
+        if (playingBack) Transport();
+        else Footer();
         if (sheet is not (Sheet.None or Sheet.Grid)) SheetView();
         if (dragging && proposed == null && pressed.Action == Cmd.Slot && Rack.At(pressed.Id) is Chip chip)
         {
@@ -118,15 +115,10 @@ public partial class Machine
         for (int i = 0; i < 9; i++)
             Box(350 + i * 14, 106, 10, 7, i <= S.Index ? Orange : (i % 3 == 2 ? Pale : Ink));
 
-        long display = S.Points;
-        if (playingBack)
-        {
-            float f = Math.Clamp((playTime - beat * 6.75f) / (.39f / (speed + 1)), 0f, 1f);
-            display = beforeScore + (long)Math.Round((S.Points - beforeScore) * (1 - Math.Pow(1 - f, 3)));
-        }
+        long display = S.Points + (playingBack ? Displayed : 0);
         Bevel(new(503, 24, 466, 98), new("171811"), true);
         Text(524, 32, "OUTPUT", 16, Amber, 109, mono);
-        Digits(529, 57, 228, display, Amber);
+        Digits(529, 57, 228, display, playingBack && Paid && clip.Cleared ? Lime : Amber);
         Text(774, 39, "QUOTA", 17, Pale, 90, mono);
         Text(773, 56, Num(game.Round.Quota), 30, Milk, 170, mono);
         for (int i = 0; i < 22; i++) Box(776 + 7.7f * i, 99, 6, 9,
@@ -134,7 +126,7 @@ public partial class Machine
         Text(997, 31, "SHOTS LEFT", 17, Pale, 136);
         for (int i = 0; i < Run.Shots; i++)
         {
-            bool on = i < Run.Shots - S.Used;
+            bool on = i < Run.Shots - S.Used - (playingBack ? 1 : 0);
             float a = 997 + i * 39;
             Bevel(new(a, 59, 30, 47), Black, true, 2);
             Box(a + 5, 63, 20, 36, on ? Orange : Case);
@@ -142,13 +134,19 @@ public partial class Machine
             if (on) Box(a + 11, 68, 3, 24, Milk);
         }
         Text(1154, 31, "CASH", 17, Pale);
-        Text(1151, 59, "$" + (playingBack && activeColumn < 6 ? oldCash : S.Cash), 36, Lime, 108, mono);
+        Text(1151, 59, "$" + (S.Cash + (playingBack && Paid ? clip.Result.Cash + clip.Reward : 0)), 36, Lime, 108, mono);
+        if (playingBack)
+        {
+            PlaybackLabel();
+            return;
+        }
         Button(1276, 29, 86, 36, Rates[speed], Cmd.Speed, "Playback speed [S]. Switch between 1×, 2×, fast and instant.");
         Button(1371, 29, 83, 36, synth.Muted ? "MUTED" : "SOUND", Cmd.Sound, "Toggle audio [M].", size: 16);
         Button(1463, 29, 85, 36, "GUIDE", Cmd.Help, "Read the quick guide [F1].", color: Ivory, size: 17);
         bool recent = !playingBack && last != null && time - finishedAt < 4;
-        Button(1276, 78, 127, 36, recent ? $"+{Num(last!.Score)}" : "LAST SHOT", Cmd.Last, "Inspect the last firing [L].", color: recent ? Lime : null, size: 16, enabled: last != null);
-        Button(1414, 78, 134, 36, "NEW RUN", Cmd.Restart, "Start over or retry this seed.", size: 16);
+        Button(1276, 78, 77, 36, recent ? $"+{Num(last!.Score)}" : "LOG [L]", Cmd.Last, "Inspect the last firing [L].", color: recent ? Lime : null, size: 16, enabled: last != null);
+        Button(1362, 78, 90, 36, "REPLAY [V]", Cmd.Replay, "Watch the last shot [V] or best shot [H]. Browse the whole run with ↑ and ↓.", color: last != null ? Sky : null, size: 16, enabled: last != null);
+        Button(1461, 78, 87, 36, "NEW RUN", Cmd.Restart, "Start over or retry this seed.", size: 16);
     }
 
     void Footer()
@@ -156,12 +154,26 @@ public partial class Machine
         Bevel(new(14, 817, 1572, 68), Case);
         Button(32, 831, 138, 39, sheet == Sheet.Grid ? "BACK  [G]" : "GRID  [G]", sheet == Sheet.Grid ? Cmd.Close : Cmd.Grid, "View stations, bosses and active cores.", color: Amber, size: 17);
         Button(183, 831, 142, 39, "DECK   [TAB]", Cmd.Book, "Inspect your deck and blueprints.", size: 17);
+        BossStrip();
         var cores = Enum.GetValues<Core>().Where(c => (game.Cores & c) != 0).ToArray();
-        if (S.Plans.Count + cores.Length == 0)
-            Text(347, 842, "Reach the quota in three shots to open the shop. Clear nine rounds to win.", 18, Pale, 1000);
+        bool offers = game.KitOffers.Count > 0;
+        if (S.Plans.Count + cores.Length == 0 && S.Mods == Mod.None && !offers)
+            Text(347, 842, "Reach the quota in three shots to open the shop. Clear nine rounds to win.", 18, Pale, 690);
         else
         {
             float left = 345;
+            if (offers)
+            {
+                Button(left, 831, 185, 40, LastKitShop ? "KITS   LAST CALL   [K]" : $"KITS THRU R{KitDeadline}   [K]",
+                    Cmd.Kits, $"One choice until you leave the round {KitDeadline} shop. The next reroll won't change it.", color: Orange, size: 17);
+                left += 195;
+            }
+            foreach (var mod in InstalledKits())
+            {
+                var kit = Kits.All[mod];
+                Button(left, 831, 135, 40, kit.Name + "  [K]", Cmd.Installed, kit.Detail, (int)mod, Amber, 17);
+                left += 145;
+            }
             foreach (var core in cores)
             {
                 Bevel(new(left, 831, 118, 40), Violet);
@@ -169,14 +181,19 @@ public partial class Machine
                 Register(new(left, 831, 118, 40), Cmd.Info, tip: core.Description() + " " + CoreFit(core) + ".");
                 left += 128;
             }
-            float step = Math.Min(153, (1335f - left) / Math.Max(1, S.Plans.Count));
-            for (int i = 0; i < S.Plans.Count; i++)
+            float step = Math.Min(153, (1045f - left) / Math.Max(1, S.Plans.Count));
+            if (step < 90)
+                Button(left, 831, Math.Min(150, 1038 - left), 40, $"{S.Plans.Count} PRINTS", Cmd.Book, "Inspect all installed blueprints.", color: Sky, size: 17);
+            else
             {
-                var print = Catalog.Prints[S.Plans[i]];
-                float x = left + i * step;
-                Bevel(new(x, 831, step - 8, 40), new("203446"), true, 2);
-                Mid(x + 5, 841, step - 18, print.Name, 17, Sky);
-                Register(new(x, 831, step - 8, 40), Cmd.Book, tip: print.Detail);
+                for (int i = 0; i < S.Plans.Count; i++)
+                {
+                    var print = Catalog.Prints[S.Plans[i]];
+                    float x = left + i * step;
+                    Bevel(new(x, 831, step - 8, 40), new("203446"), true, 2);
+                    Mid(x + 5, 841, step - 18, print.Name, 17, Sky);
+                    Register(new(x, 831, step - 8, 40), Cmd.Book, tip: print.Detail);
+                }
             }
         }
         Text(1350, 828, S.Difficulty.ToString().ToUpperInvariant(), 16, S.Difficulty == Difficulty.Redline ? Orange : Amber, 192, mono);
@@ -189,20 +206,32 @@ public partial class Machine
     {
         Bevel(new(14, 580, 781, 222), Case);
         Text(37, 598, "INPUT CELLS", 23, Milk);
-        var cards = playingBack ? oldHand : S.Hand.ToArray();
-        int lead = playingBack ? firedIndex : selected;
+        var cards = S.Hand.ToArray();
+        int lead = playingBack ? clip.Record.Lead : selected;
+        int? partner = ActivePartner;
         string hint = partner is int p ? $"LINKED   {cards[lead].Value}  &  {cards[p].Value}   →   {new Feed(cards[lead], cards[p]).Value}" :
-            "Right-click to link";
+            playingBack ? "SINGLE FEED" : "Right-click to link";
         Text(195, 600, hint, 17, partner == null ? Pale : Sky, 175);
         bool coupled = (game.Cores & Core.Coupler) != 0;
-        Register(new(192, 590, 180, 39), Cmd.Info, tip: "Match numbers ignoring sign or share a non-Plain trait. Keep the first sign and both effects. " +
-            (coupled ? "Coupler links for free and draws up to two replacements." : "Different traits cost 3E. Draw one replacement."));
-        Cell? next = game.Playing && !playingBack && S.Pile.Count > 0 ? S.Pile[0] : null;
-        string draw = next is Cell c ? $"NEXT   {c.Trait.ToString().ToUpperInvariant()} {c.Value}" : $"PILE   {S.Pile.Count}";
-        Button(377, 594, 186, 34, draw, Cmd.Pile, $"Reserve of {S.Pile.Count}. The next cell replaces a fired or discarded input. Click to inspect the pile.", color: next is Cell top ? Tint(top.Trait) : null, size: 16, enabled: !peek);
-        Button(575, 594, 197, 34, S.Vent ? "REDRAW USED" : "REDRAW   [R]", Cmd.Redraw,
-            "Discard the selected cell and draw another. Once per round.", size: 17,
-            enabled: !S.Vent && S.Pile.Count > 0 && !peek);
+        bool latch = (game.Cores & Core.Latch) != 0;
+        Register(new(192, 590, 180, 39), Cmd.Info, tip: "Match numbers ignoring sign or share a non-Plain trait. Keep the first sign and both effects. Jumper links neighbors for 1E. Drain links totals of 10. Fused cells fire solo. " +
+            (latch ? Core.Latch.Description() : coupled ? "Coupler links for free and draws up to two replacements." : (S.Mods & Mod.Resonance) != 0 ? "Resonance waives equal-number fees. Draw one replacement." : "Different traits cost 3E. Draw one replacement."));
+        if (playingBack)
+        {
+            var cell = cards[lead];
+            string feed = partner is int j ? $"{CellName(cell)}  +  {CellName(cards[j])}" : CellName(cell);
+            Bevel(new(382, 594, 390, 34), Ink, true);
+            Mid(390, 600, 374, feed.ToUpperInvariant(), 18, Milk, mono);
+        }
+        else
+        {
+            Cell? next = game.Playing && S.Pile.Count > 0 ? S.Pile[0] : null;
+            string draw = next is Cell c ? $"NEXT   {CellName(c).ToUpperInvariant()}" : $"PILE   {S.Pile.Count}";
+            Button(377, 594, 186, 34, draw, Cmd.Pile, $"Reserve of {S.Pile.Count}. The next cell replaces a fired or discarded input. Click to inspect the pile.", color: next is Cell top ? Tint(top.Trait) : null, size: 16, enabled: !peek);
+            Button(575, 594, 197, 34, S.Vent ? "REDRAW USED" : "REDRAW   [R]", Cmd.Redraw,
+                "Discard the selected cell and draw another. Once per round.", size: 17,
+                enabled: !S.Vent && S.Pile.Count > 0 && !peek);
+        }
         for (int i = 0; i < Run.HandSize; i++)
         {
             float x = 39 + 149 * i;
@@ -216,7 +245,7 @@ public partial class Machine
             }
             var cell = cards[i];
             bool chosen = i == lead || partner == i;
-            bool matches = game.CanLink(lead, i) && !playingBack;
+            bool matches = !playingBack && game.CanLink(lead, i);
             Color edge = i == lead ? Orange : Sky;
             var tint = Tint(cell.Trait);
             Bevel(shell.Grow(4), Ink, true);
@@ -227,17 +256,25 @@ public partial class Machine
             if (chosen && playingBack) y += 10 * Math.Min(1, playTime * 12);
             Bevel(new(x + 2, y, 128, 119), chosen ? Milk : Ivory.Darkened(.1f));
             Box(x + 6, y + 5, 120, 25, tint == Ivory ? Steel : tint);
-            Mid(x + 7, y + 8, 118, cell.Trait.ToString().ToUpperInvariant(), 16, tint == Ivory ? Milk : Ink, mono);
-            Mid(x + 12, y + 29, 108, cell.Value.ToString(), 57, Ink, bold);
+            if (cell.Bond is Trait bond)
+            {
+                Box(x + 66, y + 5, 60, 25, Tint(bond));
+                Mid(x + 7, y + 9, 58, cell.Trait.ToString(), 15, tint == Ivory ? Milk : Ink);
+                Mid(x + 67, y + 9, 58, bond.ToString(), 15, Ink);
+            }
+            else Mid(x + 7, y + 8, 118, cell.Trait.ToString().ToUpperInvariant(), 16, tint == Ivory ? Milk : Ink, mono);
+            string mark = cell.Bond != null ? $"FUSED −{Cell.FusionCost}E" : cell.Etch == Etch.None ? "" : cell.Etch.ToString().ToUpperInvariant();
+            Mid(x + 12, y + 29, 108, cell.Value.ToString(), mark == "" ? 57 : 39, Ink, bold);
+            if (mark != "") Mid(x + 8, y + 69, 116, mark, 16, Ink, mono);
             Text(x + 11, y + 93, $"0{i + 1}", 15, Steel, 36, mono);
-            string link = i == lead ? "LEAD" : partner == i ? "UNLINK" : matches ? "+ LINK" : "";
+            string link = i == lead ? "LEAD" : partner == i ? playingBack ? "LINK" : "UNLINK" : matches ? "+ LINK" : "";
             if (link.Length == 0 && !playingBack && game.Playing)
             {
                 var others = Enumerable.Range(0, cards.Length).Where(j => game.CanLink(i, j)).Select(j => j + 1);
                 string slots = string.Join(" ", others);
                 if (slots != "") link = "↔ " + slots;
             }
-            var reuse = playingBack ? last : trial ?? preview;
+            var reuse = trial ?? preview;
             if (!playingBack && game.Playing && reuse != null && S.Used < Run.Shots - 1 && S.Points + reuse.Score < game.Round.Quota && ((reuse.Kept == HeldCell.Partner && partner == i) || (reuse.Kept == HeldCell.Lead && i == lead))) link = "KEEP";
             if (link != "")
             {
@@ -246,7 +283,7 @@ public partial class Machine
             }
             else for (int k = 0; k < 9; k++) Box(x + 67 + 6 * k, y + 96, 2 + k % 3, 10, Steel);
             if (chosen) Lamp(x + 115, y + 46, edge, true, 5);
-            string tip = cell.Trait.Describe();
+            string tip = CellTip(cell);
             if (Over(shell.Grow(6)) && game.Playing && !playingBack)
             {
                 var check = game.Preview(i);
@@ -255,13 +292,23 @@ public partial class Machine
 
             if (link == "KEEP") tip += " This input stays in hand for the next shot.";
             else if (matches && Over(shell.Grow(6)))
-                tip += $" Link with #{lead + 1} for +{Num(game.Preview(lead, partner: i).Score)}. " +
-                    (coupled ? "Coupler links for free and refills both if able." : $"Link costs {new Feed(cards[lead], cell).LinkCost}E. Spend both, draw one.");
+            {
+                var pair = game.Preview(lead, partner: i);
+                string keep = pair.Kept switch
+                {
+                    HeldCell.Lead => "Latch keeps the lead.",
+                    HeldCell.Partner => "Return path keeps the partner.",
+                    _ => coupled ? "Coupler refills both if able." : "Spend both and draw one if able."
+                };
+                int cost = coupled ? 0 : Kits.LinkCost(new Feed(cards[lead], cell), S.Mods);
+                tip += $" Link with #{lead + 1} for +{Num(pair.Score)}. Link costs {cost}E. {keep}";
+            }
             else if (link.StartsWith("↔")) tip += " The numbers beside the arrows show matching hand slots.";
             Register(shell.Grow(6), Cmd.Pick, i, tip);
             if (matches) Register(new(x + 36, y + 86, 90, 31), Cmd.Link, i, tip);
         }
 
+        if (playingBack) { HitTape(); return; }
         Bevel(new(808, 580, 778, 222), Case);
         Text(831, 598, "BENCH", 23, Milk, 113);
         Text(944, 601, "Drag to a socket or click a part, then its destination.", 18, Pale, 598);
@@ -280,11 +327,28 @@ public partial class Machine
         }
     }
 
-    string PartMark(Chip chip) => chip.Kind == Part.Dice && (playingBack || game.Playing)
-        ? "×" + Catalog.JitterMultiplier(Catalog.JitterRoll(playingBack ? previousSeed : game.ShotSeed, chip.JitterId))
+    bool Overclocked(Chip chip) => chip.Kind == Part.Dice && chip.Cross && (S.Mods & Mod.Overclock) != 0;
+    string PartMark(Chip chip) => Overclocked(chip) ? "×4" : chip.Kind == Part.Dice && (playingBack || game.Playing)
+        ? "×" + Catalog.JitterMultiplier(Catalog.JitterRoll(game.ShotSeed, chip.JitterId))
         : Catalog.Parts[chip.Kind].Mark;
 
     bool Heated(Chip chip) => game.Round.Load == TestLoad.Thermal && chip.Hits > 0;
+    int PartCost(Chip chip) => Kits.Cost(chip.Kind, S.Plans.Contains(Plan.Legacy), chip.Cross, S.Mods);
+    string PartTip(Chip chip)
+    {
+        if (chip.Tripped) return "Tripped. The outage follows this part even on the bench. It returns after the shot.";
+        if (chip.Kind == Part.Dynamo && game.Cores.HasFlag(Core.Exciter)) return Core.Exciter.Description();
+        if (Overclocked(chip)) return Kits.All[Mod.Overclock].Detail;
+        string text = PartTip(chip.Kind);
+        foreach (var mod in InstalledKits())
+        {
+            var kit = Kits.All[mod];
+            if (chip.Kind == kit.Part || mod == Mod.Recall && chip.Kind == Part.Vault)
+                return text + " " + kit.Name + " • " + kit.Detail;
+        }
+        return text;
+    }
+
     int PartCost(Part part) => Catalog.Cost(part, S.Plans.Contains(Plan.Legacy));
     string PartTip(Part part) => part == Part.Bias && S.Plans.Contains(Plan.Legacy)
         ? $"Retrofit active. Add {Catalog.BiasValue(S.Plans.Count)} to each arrival."
@@ -299,13 +363,18 @@ public partial class Machine
         Box(x + 4, y + 4, 55, 55, tint);
         Mid(x + 6, y + 16, 51, PartMark(part), 23, Ink, mono);
         Text(x + 67, y + 10, spec.Name.ToUpperInvariant(), 17, Ink, 96);
-        int cost = PartCost(part.Kind) + (Heated(part) ? 1 : 0);
+        int cost = PartCost(part) + (Heated(part) ? 1 : 0);
         Text(x + 67, y + 33, cost + " E", 17, Heated(part) ? new Color("9c3014") : Steel, 68, mono);
+        if (part.Tripped)
+        {
+            Box(x + 4, y + 4, 55, 55, Red);
+            Mid(x + 5, y + 16, 53, "OFF", 23, Ink, mono);
+        }
         if (part.Cross) Text(x + 132, y + 32, "X", 17, Ink);
         if (id >= 0)
         {
             if (held == id || Over(r)) Rim(r.Grow(1), held == id ? Orange : Milk, 3);
-            Register(r, Cmd.Slot, id, PartTip(part.Kind) + (Heated(part) ? " Hot. Cost includes 1E extra per hit." : ""));
+            Register(r, Cmd.Slot, id, PartTip(part) + (Heated(part) ? " Hot. Cost includes 1E extra per hit." : ""));
         }
     }
 }

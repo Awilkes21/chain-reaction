@@ -16,6 +16,9 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="..\Game\MechanicalAudio.cs" Link="MechanicalAudio.cs" />
+    <Compile Include="..\Game\ShotReel.cs" Link="ShotReel.cs" />
+    <Compile Include="..\Game\ShotTimeline.cs" Link="ShotTimeline.cs" />
   </ItemGroup>
 
   <ItemGroup>

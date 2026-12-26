@@ -17,7 +17,10 @@ public partial class Machine
         Bevel(new(198, 166, 1204, 628), Ink, true);
         string title = sheet switch
         {
+            Sheet.Press => "CELL PRESS",
+            Sheet.Bosses => "BOSS FORECAST",
             Sheet.Guide => "OPERATOR GUIDE",
+            Sheet.Kits => viewInstalled ? "INSTALLED MODS" : "MOD KITS",
             Sheet.Draft => "CELL DRAFT",
             Sheet.Book => "BLUEPRINTS  /  DECK",
             Sheet.Trace => trace == last ? "LAST SHOT" : "SHOT PREVIEW",
@@ -53,7 +56,10 @@ public partial class Machine
                 Mid(472, 668, 280, seedEntry.PadRight(8, '_'), 30, Amber, mono);
                 Button(813, 656, 302, 64, "PLAY SEED", Cmd.Seeded, enabled: seedEntry.Length > 0);
                 break;
+            case Sheet.Press: PressSheet(); break;
+            case Sheet.Bosses: BossForecast(); break;
             case Sheet.Guide: Guide(); break;
+            case Sheet.Kits: KitSheet(); break;
             case Sheet.Draft: DraftSheet(); break;
             case Sheet.Book: Book(); break;
             case Sheet.Trace: ShowTrace(); break;
@@ -67,12 +73,13 @@ public partial class Machine
         string[] notes =
         [
             "Reach the displayed output in up to three shots. Clear nine rounds to win. Each unused shot pays $1 extra. Orders pay $2 on clear. In rounds 7–8, meet the order on shot one to avoid half credit above half the quota.",
-            "Right-click to link equal numbers (±) or the same special trait. Add magnitudes, keep the first sign and both effects. Mixed traits cost 3E. Space fires. Next shows the draw. R redraws once per round.",
+            "Right-click to link equal numbers (±) or the same special trait. Add magnitudes, keep the first sign and both effects. Mixed traits normally cost 3E. Space fires. Next shows the draw. R redraws once per round.",
             "Drag or click a part, then hover to preview. With Plain 8, put Dynamo after Gain for 44 with Focus or Fork for 24 + 12. Both earn the order. Right-click to bench. Esc cancels. Z undoes edits.",
             "Signals move right through gaps. Click A or B to choose the input. Click a part’s OUT jack to cross tracks. Fork keeps the original and sends half across. Try Relay on that branch. Leave the socket opposite Bus empty to merge both tracks.",
             "Energy refills each shot. Each column runs A before B. A dry part passes through unchanged. Memories last one round. One output gets +50% Focus, or +100% at 5E left. P previews steps. L shows the last shot.",
-            "G opens the grid. Cores last all run. After Intake and bosses, draft a cell for the next hand or splice a trait for free. Splicing lowers its number by two. Reclaimers offer two cuts or boosts."
+            "F previews bosses. G opens the grid. Hardwire [H] swaps a core rule and locks the next job. K opens mod kits. C in each shop lets you trim for free, etch, fuse, split or take a rare cell. Changes last the run."
         ];
+        Text(680, 110, "V  REPLAY     H  BEST SHOT     M  SOUND", 19, Sky, 504, mono);
         for (int i = 0; i < 6; i++)
         {
             float x = 232 + (i % 2) * 582, y = 202 + (i / 2) * 194;
@@ -99,17 +106,19 @@ public partial class Machine
         {
             var cell = cells[i];
             float x = 232 + i % 12 * 95, y = 661 + i / 12 * 56;
-            Bevel(new(x, y, 84, 47), Tint(cell.Trait));
-            Mid(x, y + 2, 84, cell.Value.ToString(), 20, Ink, mono);
-            Mid(x, y + 23, 84, cell.Trait.ToString(), 15, Ink);
-            Register(new(x, y, 84, 47), Cmd.Info, tip: cell.Trait.Describe());
+            CellTile(new(x, y, 84, 47), cell, Cmd.Info, i);
         }
     }
 
     void ShowTrace()
     {
         var r = trace!;
-        Text(642, 107, $"+{Num(r.Score)}   /   {r.Hits} HITS   /   ${r.Cash} EARNED", 22, Lime, 540, mono);
+        if (trace == last)
+        {
+            Button(439, 99, 160, 46, "REPLAY  [V]", Cmd.Replay, color: Sky);
+            Button(1012, 99, 180, 46, "BEST SHOT  [H]", Cmd.Highlight, color: Amber, enabled: best != null);
+        }
+        Text(624, 107, $"+{Num(r.Score)}   /   {r.Hits} HITS   /   ${r.Cash} EARNED", 22, Lime, 366, mono);
         string[] headers = ["STEP", "PORT", "EVENT", "SOURCE", "BEFORE", "AFTER", "ENERGY", "POINTS"];
         int[] pos = [230, 317, 416, 588, 842, 978, 1116, 1240, 1383];
         for (int j = 0; j < headers.Length; j++) Text(pos[j], 193, headers[j], 17, Pale, 100, mono);
@@ -118,8 +127,7 @@ public partial class Machine
         {
             float y = 231 + i * 39;
             if (i % 2 == 0) Box(219, y - 6, 1160, 36, Case.Darkened(.38f));
-            string source = e.Kind == ActionKind.Keep && e.Plan is Plan keep ? Catalog.Prints[keep].Name : e.Cell is Cell cell ? $"{cell.Trait} {cell.Value}" : e.Plan is Plan plan ? Catalog.Prints[plan].Name :
-                e.Kind == ActionKind.Core ? e.Module.Title() :
+            string source = IsRule(e) ? TriggerName(e) : e.Kind == ActionKind.Keep && e.Plan is Plan keep ? Catalog.Prints[keep].Name : e.Cell is Cell cell ? CellName(cell) : e.Plan is Plan plan ? Catalog.Prints[plan].Name :
                 e.Kind == ActionKind.Boss ? e.Boss.Title() :
                 e.Part is Part p ? Catalog.Parts[p].Name : e.Kind == ActionKind.Travel ? SlotName(e.From) : "";
             string[] cells = [(1+page*Rows+i).ToString("00"),SlotName(e.Slot),e.Kind.ToString().ToUpperInvariant(),
@@ -128,7 +136,7 @@ public partial class Machine
             {
                 ActionKind.Travel => Pale,
                 ActionKind.Core => Violet,
-                ActionKind.Boss or ActionKind.Inspection => Amber,
+                ActionKind.Boss or ActionKind.Inspection or ActionKind.Mod or ActionKind.Etch or ActionKind.Fusion => Amber,
                 ActionKind.Copy or ActionKind.Blueprint or ActionKind.Keep => Sky,
                 ActionKind.Output or ActionKind.Focus or ActionKind.Bonus => Lime,
                 ActionKind.Bypass or ActionKind.Limit or ActionKind.Burn => Red,

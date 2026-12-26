@@ -9,13 +9,14 @@ public partial class Machine
     void Instrument()
     {
         Bevel(new(1204, 148, 382, 418), Case);
-        var r = playingBack || peek ? last : trial ?? preview;
-        var tint = playingBack ? Milk : trial != null ? Sky : Amber;
-        string title = trial != null ? "TEST FIT" : playingBack ? "FIRING" : peek ? "ROUND CLEAR" : "SHOT PREVIEW";
+        if (playingBack) { LiveScope(); return; }
+        var r = peek ? last : trial ?? preview;
+        var tint = trial != null ? Sky : Amber;
+        string title = trial != null ? "TEST FIT" : peek ? "ROUND CLEAR" : "SHOT PREVIEW";
         Text(1227, 164, title, 22, Milk, 232);
         Lamp(1548, 177, r?.Bypasses > 0 ? Red : Lime);
-        var pay = !playingBack && game.Playing && r != null ? game.ForecastPayout(r, selected, partner) : default;
-        if (!playingBack && game.Playing && r != null && pay.Total + r.Cash > 0)
+        var pay = game.Playing && r != null ? game.ForecastPayout(r, selected, partner) : default;
+        if (game.Playing && r != null && pay.Total + r.Cash > 0)
         {
             bool clear = pay.Total > 0;
             Box(1398, 161, 131, 31, clear ? Lime : Amber);
@@ -49,31 +50,36 @@ public partial class Machine
         }
         DrawPolyline(wave, Alpha(Lime, .13f), 8, true);
         DrawPolyline(wave, Lime, 2.4f, true);
-        int marker = (int)((playingBack ? Math.Min(playTime / beat / 7, 1) : (time / 4) % 1) * 317);
+        int marker = (int)(((time / 4) % 1) * 317);
         Disc(wave[marker].X, wave[marker].Y, 3, Lime);
         if (r != null)
         {
-            bool scoring = !playingBack || activeColumn >= 6;
-            Text(1240, 216, scoring ? "+" + Num(r.Score) : $"{Math.Max(0, activeColumn + 1):00} / 06", 43, tint, 192, mono);
-            Text(1443, 222, $"{r.Hits} HITS", 17, Pale, 108, mono);
-            Text(1443, 244, $"{r.Outputs} OUT", 17, Pale, 108, mono);
+            Text(1240, 216, "+" + Num(r.Score), 43, tint, 192, mono);
+            var rules = r.Events.Where(IsRule).Select(TriggerName).Distinct().ToArray();
+            Text(1443, rules.Length == 0 ? 222 : 211, $"{r.Hits} HITS", 17, Pale, 108, mono);
+            Text(1443, rules.Length == 0 ? 244 : 229, $"{r.Outputs} OUT", 17, Pale, 108, mono);
+            if (rules.Length > 0)
+                Text(1443, 247, rules.Length == 1 ? "1 RULE" : $"{rules.Length} RULES", 17, Violet, 108, mono);
             long raw = r.Events.Where(e => e.Kind == ActionKind.Output).Sum(e => e.Points);
             var bonus = r.Score - raw;
             bool focus = r.Events.Any(e => e.Kind == ActionKind.Focus);
             string breakdown = $"{Num(raw)} output" +
                 (bonus == 0 ? "" : $"  +  {Num(bonus)} " + (focus && !r.Events.Any(e => e.Kind == ActionKind.Bonus) ? "Focus" : "bonus"));
-            var inspection = r.Events.FirstOrDefault(e => e.Kind == ActionKind.Inspection || e.Boss == TestLoad.Switchback && e.Points < 0);
-            if (inspection.Points < 0) breakdown = $"{Num(inspection.Before)}  −  {Num(-inspection.Points)} {(inspection.Boss == TestLoad.Switchback ? "Switchback" : "inspection")}";
-            if (scoring) Mid(1235, 334, 317, breakdown, 17, inspection.Points < 0 ? Amber : Milk, mono);
+            var adjustment = r.Events.FirstOrDefault(e => e.Kind is ActionKind.Inspection or ActionKind.Boss && e.Points != 0);
+            if (adjustment.Points != 0)
+            {
+                string label = adjustment.Kind == ActionKind.Inspection ? "inspection" : adjustment.Boss.Title();
+                breakdown = $"{Num(adjustment.Before)}  {(adjustment.Points < 0 ? "−" : "+")}  {Num(Math.Abs(adjustment.Points))} {label}";
+            }
+            Mid(1235, 334, 317, breakdown, 17, adjustment.Points < 0 ? Amber : adjustment.Points > 0 ? Lime : Milk, mono);
+            string triggerTip = rules.Length == 0 ? "" : $"Triggered this shot — {string.Join(", ", rules)}. ";
             Register(new(1225, 203, 340, 166), peek ? Cmd.Last : Cmd.Trace,
-                tip: "One output earns 50% extra Focus, or 100% with 5+ energy left. Click for the full breakdown.");
+                tip: triggerTip + "One output earns 50% extra Focus, or 100% with 5+ energy left. Click for the full breakdown.");
         }
-        int start = peek ? S.Capacity : playingBack ? oldEnergy : game.Energy;
-        var link = r?.Events.FirstOrDefault(e => e.Kind == ActionKind.Link);
-        if (r?.Events[0] is PulseEvent input) start = link is { Kind: ActionKind.Link } pair ? pair.Energy : input.Energy;
+        int start = peek ? S.Capacity : game.Energy;
+        if (r != null)
+            start = r.Events.Last(e => e.Kind is ActionKind.Input or ActionKind.Link or ActionKind.Fusion || e.Etch == Etch.Drain).Energy;
         int left = r?.Energy ?? start;
-        if (playingBack && activeColumn < 6)
-            left = last!.Events.Last(e => e.Slot < 0 || e.Slot / 2 <= activeColumn).Energy;
         Text(1229, 380, $"ENERGY   {start}", 18, Milk, 124);
         Text(1360, 378, $"{left} LEFT", 20, Lime, 111, mono);
         if (r?.Bypasses > 0) Text(1482, 380, $"{r.Bypasses} DRY", 17, Red, 80, mono);
@@ -96,20 +102,22 @@ public partial class Machine
         Register(meter, Cmd.Info, tip: energyTip);
         string note = r?.Limited == true ? "Safety limit reached. Inspect the log." :
             r?.Bypasses > 0 ? "Dry parts pass through unchanged." :
-            peek ? "Round complete." : playingBack ? "Running left to right" :
-            r != null && S.Used < Run.Shots - 1 && S.Points + r.Score < game.Round.Quota && r.Kept == HeldCell.Lead ? "Flywheel keeps this cell. No draw." :
+            peek ? "Round complete." :
+            r != null && S.Used < Run.Shots - 1 && S.Points + r.Score < game.Round.Quota && r.Kept == HeldCell.Lead ?
+                partner == null ? "Flywheel keeps this cell. No draw." : S.Pile.Count > 0 ? "Latch keeps the lead. Draw one." : "Latch keeps the lead. Pile empty." :
             r != null && S.Used < Run.Shots - 1 && S.Points + r.Score < game.Round.Quota && r.Kept == HeldCell.Partner ? "Return path keeps the partner." :
             partner != null && (game.Cores & Core.Coupler) != 0 ? "Coupler   /   Free link, refill both if able" :
-            partner is int otherIndex ? (new Feed(S.Hand[selected], S.Hand[otherIndex]).LinkCost > 0 ?
-                "Mixed link   −3E   /   Spend two, draw one" : "Free link   /   Spend two, draw one") :
+            r?.Events.Any(e => e.Module == Core.Polarizer) == true ? "Polarizer   /   Negative lead becomes ×3" :
+            r?.Events.Any(e => e.Module == Core.Tandem) == true ? "Tandem   /   Same-track copy" :
+            partner is int otherIndex ? LinkNote(new Feed(S.Hand[selected], S.Hand[otherIndex])) :
             r?.Events.Any(e => e.Kind == ActionKind.Focus) == true && S.Hand[selected].Trait == Trait.Plain
                 ? "One output gets +50%, or +100% at 5E left." :
             S.Hand[selected].Trait.Describe();
         if (pay.Speed > 0) Text(1229, 434, $"Speed +${pay.Speed}", 17, Lime, 94);
         Text(pay.Speed > 0 ? 1330 : 1229, 434, note, 17, r?.Bypasses > 0 ? Red : Pale, pay.Speed > 0 ? 230 : 333);
-        Button(1226, 465, 338, 78, peek ? "BACK TO SHOP" : playingBack ? "SKIP" : "FIRE", peek ? Cmd.Peek : Cmd.Fire,
+        Button(1226, 465, 338, 78, peek ? "BACK TO SHOP" : "FIRE", peek ? Cmd.Peek : Cmd.Fire,
             "Use the selected cell [Space]. Early clears pay $1 per unused shot.", color: Orange, size: 36);
-        if (!peek && !playingBack)
+        if (!peek)
         {
             for (int j = 0; j < 3; j++)
             {
@@ -118,5 +126,14 @@ public partial class Machine
             }
             Text(1441, 495, "[SPACE]", 16, Ink, 69, mono);
         }
+    }
+
+    string LinkNote(Feed feed)
+    {
+        int cost = Kits.LinkCost(feed, S.Mods);
+        if (feed.DrainLink) return "Drain   /   Total 10, launch at 0E";
+        if (feed.JumperLink) return $"Jumper   −{cost}E   /   Spend two, draw one";
+        if (cost > 0) return $"Mixed link   −{cost}E   /   Spend two, draw one";
+        return feed.LinkCost > 0 ? "Resonance   /   Free link, draw one" : "Free link   /   Spend two, draw one";
     }
 }
